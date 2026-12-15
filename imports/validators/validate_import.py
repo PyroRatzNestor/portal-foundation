@@ -40,6 +40,17 @@ def main() -> int:
         help="Existing local JSON/CSV file or directory used only to resolve references; may be repeated",
     )
     parser.add_argument("--report", type=Path, help="Optional path to save the JSON review report")
+    parser.add_argument(
+        "--mode",
+        choices=["private-review", "public-export"],
+        default="private-review",
+        help="private-review allows restricted local records; public-export rejects unapproved or non-PUBLIC records",
+    )
+    parser.add_argument(
+        "--public-export",
+        action="store_true",
+        help="Alias for --mode public-export",
+    )
     args = parser.parse_args()
 
     try:
@@ -50,7 +61,8 @@ def main() -> int:
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
-    report = validate_paths(inputs, references)
+    validation_mode = "public-export" if args.public_export else args.mode
+    report = validate_paths(inputs, references, validation_mode=validation_mode)
     rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     print(rendered, end="")
     if args.report:

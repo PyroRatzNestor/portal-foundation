@@ -31,3 +31,5 @@ Retain source identifiers, exact filenames, provider, location, revision, model,
 ## Public repository rule
 
 Examples committed here must use synthetic content and `PUBLIC` access classifications. Never commit customer information, private OneDrive or cloud links, GIS coordinates, financial quotes, proprietary manuals, credentials, private equipment configurations, or confidential SiteOne information. A label does not protect data: do not commit anything that requires access restriction.
+
+Before public publication, run the separate `public-export` validation mode. It requires explicit `PUBLIC` classification and explicit publication approval on every candidate record; it is an eligibility report only and never publishes data.

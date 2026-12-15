@@ -25,6 +25,8 @@ python -m unittest discover -s tests -v
 
 The validator only creates a review report; it never publishes or changes records. See [the manual import workflow](docs/import-workflow.md) for JSON/CSV formats, local reference data, and review steps.
 
+Private review allows restricted records locally and warns about publication safety. Public-export mode is separate and strict: it rejects records that are not explicitly `PUBLIC` or lack explicit publication approval.
+
 ## Repository guide
 
 - [`schemas/`](schemas/): Draft 2020-12 schemas for the core data model and duplicate review groups.

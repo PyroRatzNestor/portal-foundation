@@ -34,6 +34,22 @@ The input filename should start with the entity name when JSON does not declare 
 
 The command reports each validation issue with its file, record, and field path. Non-PUBLIC records are flagged for secure handling; validation does not make them safe to commit.
 
+## Private review and public export modes
+
+The default `private-review` mode allows restricted records for local examination. It reports their classification as a warning and never publishes or modifies data.
+
+Use strict public-export eligibility separately:
+
+```sh
+python imports/validators/validate_import.py /path/to/public-candidates \
+  --mode public-export \
+  --report /path/to/public-review.json
+```
+
+`--public-export` is an alias for `--mode public-export`. Public-export mode does not copy or publish files; it only marks a report eligible when every input record is explicitly classified `PUBLIC` and carries explicit publication approval.
+
+The approval signal may be `publicationApproved: true`, `publicationApproval: true`, `publicationApprovalStatus: "APPROVED"`, or a publication approval object with `approved: true` or `status: "APPROVED"`. These fields are external review metadata and do not replace the entity schemas or imply technical approval. A record without both explicit classification and approval is rejected for public export. UI visibility, repository visibility, or a PUBLIC label on an organization does not make child records safe for publication.
+
 ## Duplicate review
 
 The validator flags matching binary SHA-256 values as exact binary duplicate candidates, matching normalized-content hashes as same-content candidates (only when produced by the same documented normalization), and equal file sizes with different hashes for manual review. A repeated filename is only a clue, not proof. Equal file size alone never establishes a duplicate.

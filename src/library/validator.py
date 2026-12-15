@@ -140,12 +140,56 @@ def _entity_from_file(path: Path) -> str | None:
     return _entity_from_name(stem)
 
 
+def _resolve_local_schema(property_schema: dict[str, Any] | None) -> dict[str, Any]:
+    """Resolve local $ref nodes so CSV values can be parsed by effective type."""
+    if not property_schema:
+        return {}
+    if "$ref" not in property_schema:
+        result = dict(property_schema)
+        for combination in ("allOf", "anyOf", "oneOf"):
+            alternatives = result.get(combination)
+            if isinstance(alternatives, list):
+                resolved = [_resolve_local_schema(item) for item in alternatives]
+                types: list[str] = []
+                properties: dict[str, Any] = {}
+                for item in resolved:
+                    item_type = item.get("type")
+                    if isinstance(item_type, list):
+                        types.extend(item_type)
+                    elif isinstance(item_type, str):
+                        types.append(item_type)
+                    properties.update(item.get("properties", {}))
+                if types:
+                    unique_types = list(dict.fromkeys(types))
+                    result["type"] = unique_types if len(unique_types) > 1 else unique_types[0]
+                if properties:
+                    result["properties"] = properties
+        return result
+
+    ref = property_schema["$ref"]
+    if ref.startswith("common.schema.json#/"):
+        fragment = ref.split("#/", 1)[1]
+        common = json.loads((SCHEMA_DIR / "common.schema.json").read_text(encoding="utf-8"))
+        target: Any = common
+        for component in fragment.split("/"):
+            target = target[component]
+        resolved = dict(target)
+        siblings = {key: value for key, value in property_schema.items() if key != "$ref"}
+        resolved.update(siblings)
+        return resolved
+    raise ValueError(f"Unsupported local schema reference: {ref}")
+
+
 def _parse_csv_value(value: str, property_schema: dict[str, Any], location: str) -> Any:
+    resolved = _resolve_local_schema(property_schema)
+    schema_type = resolved.get("type")
+    types = schema_type if isinstance(schema_type, list) else [schema_type]
     if value == "":
         return None
-    schema_type = property_schema.get("type")
-    types = schema_type if isinstance(schema_type, list) else [schema_type]
-    if any(item in {"array", "object", "boolean", "integer", "number"} for item in types):
+    stripped = value.strip()
+    if stripped.lower() in {"null", "none"} and "null" in types:
+        return None
+    if types and any(item in {"array", "object", "boolean", "integer", "number"} for item in types):
         try:
             return json.loads(value)
         except json.JSONDecodeError as error:
@@ -234,8 +278,14 @@ def _entity_type_value(value: Any) -> str | None:
 def validate_paths(
     input_paths: list[Path],
     reference_paths: list[Path] | None = None,
+    validation_mode: str = "private-review",
+    public_export: bool | None = None,
 ) -> dict[str, Any]:
     """Validate local JSON/CSV inputs and return a report without modifying files."""
+    if public_export is True:
+        validation_mode = "public-export"
+    if validation_mode not in {"private-review", "public-export"}:
+        raise ValueError("validation_mode must be 'private-review' or 'public-export'")
     issues: list[dict[str, Any]] = []
     records: list[dict[str, Any]] = []
     all_paths = [(path, False) for path in input_paths]
@@ -287,7 +337,11 @@ def validate_paths(
         path = entry["path"]
         record_id = record.get("id") if isinstance(record.get("id"), str) else None
         validator = _validator_for(entity_type)
-        for error in sorted(validator.iter_errors(record), key=lambda item: list(item.absolute_path)):
+        validation_record = dict(record)
+        validation_record.pop("publicationApproved", None)
+        validation_record.pop("publicationApproval", None)
+        validation_record.pop("publicationApprovalStatus", None)
+        for error in sorted(validator.iter_errors(validation_record), key=lambda item: list(item.absolute_path)):
             issues.append(_issue(
                 "error",
                 f"{path}{_path_string(error.absolute_path)}",
@@ -350,6 +404,28 @@ def validate_paths(
                 record_id,
                 "Non-PUBLIC data must not be committed to this public repository; handle it in secure local storage.",
             ))
+        if validation_mode == "public-export" and not entry["isReference"]:
+            if access != "PUBLIC":
+                issues.append(_issue(
+                    "error",
+                    f"{path}$.accessClassification",
+                    record_id,
+                    "Public export rejected: accessClassification must be explicitly PUBLIC.",
+                ))
+            approval = record.get("publicationApproval")
+            approved = record.get("publicationApproved") is True
+            approved = approved or record.get("publicationApprovalStatus") == "APPROVED"
+            if isinstance(approval, dict):
+                approved = approved or approval.get("approved") is True
+                approved = approved or approval.get("status") == "APPROVED"
+            approved = approved or approval is True
+            if not approved:
+                issues.append(_issue(
+                    "error",
+                    f"{path}$.publicationApproved",
+                    record_id,
+                    "Public export rejected: explicit publication approval is required.",
+                ))
         if not entry["isReference"]:
             for field in MISSING_INFORMATION.get(entity_type, ()):
                 if record.get(field) in (None, "", []):
@@ -420,13 +496,16 @@ def validate_paths(
     for entry in records:
         if not entry["isReference"]:
             counts[entry["entityType"]] += 1
+    error_count = sum(item["severity"] == "error" for item in issues)
     return {
         "reportVersion": "1.0",
         "accepted": False,
+        "validationMode": validation_mode,
+        "publicExportEligible": validation_mode == "public-export" and error_count == 0,
         "summary": {
             "inputRecords": sum(counts.values()),
             "recordsByType": dict(sorted(counts.items())),
-            "errors": sum(item["severity"] == "error" for item in issues),
+            "errors": error_count,
             "warnings": sum(item["severity"] == "warning" for item in issues),
         },
         "issues": issues,
