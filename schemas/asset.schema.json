@@ -13,6 +13,7 @@
     "description": { "type": ["string", "null"] },
     "installationInformation": { "type": ["object", "null"], "additionalProperties": true },
     "sourceDocumentIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
-    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" }
+    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
   }
 }

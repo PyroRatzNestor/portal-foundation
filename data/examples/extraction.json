@@ -17,7 +17,8 @@
       "sourceInspectionStatus": "NOT_INSPECTED",
       "technicalApprovalStatus": "NOT_APPLICABLE"
     },
-    "relatedExtractionIds": ["sample-cow-001"]
+    "relatedExtractionIds": ["sample-cow-001"],
+    "accessClassification": "PUBLIC"
   },
   {
     "id": "sample-cow-001",
@@ -37,6 +38,7 @@
       "sourceInspectionStatus": "NOT_INSPECTED",
       "technicalApprovalStatus": "NOT_APPLICABLE"
     },
-    "relatedExtractionIds": ["sample-chat-001"]
+    "relatedExtractionIds": ["sample-chat-001"],
+    "accessClassification": "PUBLIC"
   }
 ]

@@ -1,1 +1,1 @@
-id,projectId,technicalIssue,relevantDocumentIds,missingInformation,recommendedVerification,priority,status,resolutionNotes
+id,projectId,technicalIssue,relevantDocumentIds,missingInformation,recommendedVerification,priority,status,resolutionNotes,accessClassification

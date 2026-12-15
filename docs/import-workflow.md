@@ -29,6 +29,8 @@ The input filename should start with the entity name when JSON does not declare 
      --report /path/to/review-report.json
    ```
 
+   Save reports outside input and reference directories. `--report` rejects an input or reference file, even through a link. A separate existing report is replaced.
+
 6. Review all schema errors, missing references, missing-information notices, classification-label mismatches, and duplicate candidates. Correct records manually and rerun.
 7. A person reviews and accepts the records separately. The command never writes accepted records or alters inputs. Do not commit customer material to this public repository.
 
@@ -39,7 +41,8 @@ The command reports each validation issue with its file, record, and field path.
 | | `private-review` (default) | `public-export` |
 | --- | --- | --- |
 | Purpose | Examine restricted records locally | Check whether candidates may be proposed for public release |
-| Non-PUBLIC or missing classification | Warning | Error |
+| `INTERNAL`, `CUSTOMER_RESTRICTED`, or `CONFIDENTIAL` | Warning | Error |
+| Missing `accessClassification` | Allowed; recommended-field warning for organizations only | Error |
 | Missing or non-approved publication approval | Not checked | Error |
 | Blocking sensitive-content finding | Warning (`blocksPublicExport: true`) | Error |
 | Review-only sensitive-content finding | Warning | Warning |
@@ -50,7 +53,7 @@ python imports/validators/validate_import.py /path/to/public-candidates \
   --report /path/to/public-review.json
 ```
 
-`--public-export` is an alias for `--mode public-export`. Neither mode copies, publishes, moves, approves, or modifies files. `publicExportEligible` is true only in public-export mode when there are no errors, no unresolved duplicate candidates, and no blocking security findings. Every input record must be explicitly `PUBLIC` and carry explicit publication approval.
+`--public-export` is an alias for `--mode public-export`. Neither mode copies, publishes, moves, approves, or modifies records. `publicExportEligible` is true only in public-export mode when there are no errors, no unresolved duplicate candidates, and no blocking security findings. Every input record must be explicitly `PUBLIC` and carry explicit publication approval.
 
 ### Publication approval
 

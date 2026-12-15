@@ -6,6 +6,7 @@
     "importantDifferences": ["Synthetic example only; no document content was included."],
     "recommendedDisposition": "Review both records and source revisions; do not merge based on size.",
     "reviewStatus": "PENDING_REVIEW",
-    "controllingDocumentId": null
+    "controllingDocumentId": null,
+    "accessClassification": "PUBLIC"
   }
 ]

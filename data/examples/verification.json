@@ -8,6 +8,7 @@
     "recommendedVerification": "Compare against an authorized manufacturer source.",
     "priority": "LOW",
     "status": "OPEN",
-    "resolutionNotes": null
+    "resolutionNotes": null,
+    "accessClassification": "PUBLIC"
   }
 ]

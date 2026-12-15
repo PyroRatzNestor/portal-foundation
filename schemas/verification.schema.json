@@ -14,6 +14,7 @@
     "recommendedVerification": { "type": ["string", "null"] },
     "priority": { "type": ["string", "null"], "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", null] },
     "status": { "type": ["string", "null"], "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "DEFERRED", null] },
-    "resolutionNotes": { "type": ["string", "null"] }
+    "resolutionNotes": { "type": ["string", "null"] },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
   }
 }

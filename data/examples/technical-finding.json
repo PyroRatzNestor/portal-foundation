@@ -18,6 +18,7 @@
     },
     "reviewDate": null,
     "reviewer": null,
-    "limitations": ["Synthetic record; no technical source was inspected."]
+    "limitations": ["Synthetic record; no technical source was inspected."],
+    "accessClassification": "PUBLIC"
   }
 ]

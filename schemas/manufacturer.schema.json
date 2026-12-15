@@ -10,6 +10,7 @@
     "name": { "type": ["string", "null"] },
     "website": { "type": ["string", "null"], "format": "uri" },
     "productFamilies": { "type": ["array", "null"], "items": { "type": "string" } },
-    "documentationReferences": { "type": ["array", "null"], "items": { "type": "string" } }
+    "documentationReferences": { "type": ["array", "null"], "items": { "type": "string" } },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
   }
 }

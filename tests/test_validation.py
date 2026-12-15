@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -42,8 +43,22 @@ class SchemaAndExampleTests(unittest.TestCase):
             payload = json.loads(path.read_text(encoding="utf-8"))
             records = payload if isinstance(payload, list) else [payload]
             for record in records:
-                if "accessClassification" in record:
-                    self.assertEqual(record["accessClassification"], "PUBLIC", path.name)
+                with self.subTest(file=path.name, record=record.get("id")):
+                    self.assertEqual(record.get("accessClassification"), "PUBLIC")
+
+    def test_all_entity_schemas_allow_legacy_and_restricted_records(self):
+        for entity_type in SCHEMA_FILES:
+            with self.subTest(entity=entity_type):
+                path = ROOT / "data/examples" / f"{entity_type}.json"
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                record = payload[0] if isinstance(payload, list) else payload
+                validator = _validator_for(entity_type)
+                record.pop("accessClassification", None)
+                self.assertTrue(validator.is_valid(record))
+                record["accessClassification"] = "CUSTOMER_RESTRICTED"
+                self.assertTrue(validator.is_valid(record))
+                record["accessClassification"] = "INVALID"
+                self.assertFalse(validator.is_valid(record))
 
     def test_source_inspection_does_not_infer_technical_approval(self):
         record = {
@@ -313,6 +328,51 @@ class ImportValidationTests(unittest.TestCase):
                 "filename must not be used" in item["message"]
                 for item in report["issues"]
             ))
+
+    def test_cli_rejects_reports_over_inputs_references_and_file_aliases(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "equipment.json"
+            reference = root / "references" / "manufacturer.csv"
+            reference.parent.mkdir()
+            originals = {
+                source: b'{"id":"sample-equipment","manufacturerId":"sample-maker"}',
+                reference: b"id,name\nsample-maker,Synthetic Manufacturer\n",
+            }
+            alias = root / "report.json"
+
+            for destination in (source, reference, alias):
+                with self.subTest(destination=destination.name):
+                    for path, content in originals.items():
+                        path.write_bytes(content)
+                    if destination == alias:
+                        os.link(source, alias)
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT / "imports/validators/validate_import.py"),
+                         str(source), "--reference-data", str(reference.parent), "--report", str(destination)],
+                        capture_output=True, text=True, check=False,
+                    )
+                    for path, content in originals.items():
+                        self.assertEqual(path.read_bytes(), content)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("--report must", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
+    def test_cli_replaces_a_separate_report_without_appending(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "manufacturer.json"
+            source.write_text('{"id":"sample-maker","name":"Synthetic Manufacturer"}', encoding="utf-8")
+            report = root / "report.json"
+            report.write_text("previous report" * 200, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "imports/validators/validate_import.py"),
+                 str(source), "--report", str(report)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(report.read_text(encoding="utf-8"), result.stdout)
+            self.assertEqual(json.loads(result.stdout)["summary"]["inputRecords"], 1)
 
     def test_cli_returns_nonzero_and_useful_report_for_invalid_records(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -598,11 +658,12 @@ class PublicExportSecurityTests(unittest.TestCase):
     def test_sensitive_field_names_are_withheld_from_paths_and_messages(self):
         report = self._validate("technical-finding.json", [_public({
             "id": "finding-keyed",
+            "unexpectedField": "synthetic",
             "observedValues": {"10.20.30.40 gateway": {"status": "online"}},
         })])
         self._assert_blocked(report, "$.observedValues.[WITHHELD]", "NETWORK_CONFIGURATION", "10.20.30.40")
         self.assertTrue(any(
-            "'accessClassification'" in issue["message"] for issue in report["issues"]
+            "'unexpectedField'" in issue["message"] for issue in report["issues"]
         ), report["issues"])
 
     def test_ambiguous_content_is_flagged_for_review_without_claiming_clearance(self):

@@ -2,6 +2,8 @@
 
 All records use stable string IDs, independent of filenames. Entity schemas allow optional and `null` values so incomplete source material can be recorded without invented values. Cross-entity ID arrays and the generic relationship entity support many-to-many links.
 
+Every entity supports the shared `accessClassification` values `PUBLIC`, `INTERNAL`, `CUSTOMER_RESTRICTED`, and `CONFIDENTIAL`. Older JSON records and CSV files may omit this field for private review; leave it absent rather than setting it to `null`. Update older strict schemas before reading newly classified records. Committed examples must be synthetic and explicitly `PUBLIC`. This label does not grant [publication approval](import-workflow.md#publication-approval).
+
 ## Entities
 
 | Entity | Purpose and key links |

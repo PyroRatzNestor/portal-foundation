@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -27,6 +28,17 @@ def _data_files(path: Path) -> list[Path]:
     raise FileNotFoundError(f"Input path does not exist: {path}")
 
 
+def _write_report(path: Path, rendered: str, sources: list[Path]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Open without truncating, then check the actual file, including symlink and hard-link aliases.
+    with path.open("a", encoding="utf-8") as output:
+        destination = os.fstat(output.fileno())
+        if any(os.path.samestat(destination, source.stat()) for source in sources):
+            raise ValueError("--report must be separate from all input and reference files.")
+        output.truncate(0)
+        output.write(rendered)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Prepare a validation report for JSON/CSV records. This tool never publishes or changes records."
@@ -39,7 +51,7 @@ def main() -> int:
         default=[],
         help="Existing local JSON/CSV file or directory used only to resolve references; may be repeated",
     )
-    parser.add_argument("--report", type=Path, help="Optional path to save the JSON review report")
+    parser.add_argument("--report", type=Path, help="Save the JSON review report separately from input and reference files")
     parser.add_argument(
         "--mode",
         choices=["private-review", "public-export"],
@@ -64,10 +76,12 @@ def main() -> int:
     validation_mode = "public-export" if args.public_export else args.mode
     report = validate_paths(inputs, references, validation_mode=validation_mode)
     rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
-    print(rendered, end="")
     if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(rendered, encoding="utf-8")
+        try:
+            _write_report(args.report, rendered, inputs + references)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+    print(rendered, end="")
     return 1 if report["summary"]["errors"] else 0
 
 
