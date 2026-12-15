@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/equipment.schema.json",
+  "title": "Equipment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "manufacturerId": { "anyOf": [{ "$ref": "common.schema.json#/$defs/stableId" }, { "type": "null" }] },
+    "equipmentType": { "type": ["string", "null"] },
+    "modelNumber": { "type": ["string", "null"] },
+    "variant": { "type": ["string", "null"] },
+    "firmware": { "type": ["string", "null"] },
+    "technicalSubjects": { "type": ["array", "null"], "items": { "type": "string" } },
+    "sourceDocumentIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "relatedProjectIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" }
+  }
+}

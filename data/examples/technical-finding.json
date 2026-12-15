@@ -1,0 +1,23 @@
+[
+  {
+    "id": "sample-finding-001",
+    "title": "Synthetic observation example",
+    "subject": "Data review",
+    "findingType": "WORKING_HYPOTHESIS",
+    "description": "Fictional hypothesis; not operational guidance.",
+    "observedValues": {},
+    "units": null,
+    "sourceDocumentIds": ["sample-doc-a"],
+    "relatedEquipmentIds": ["sample-controller-001"],
+    "relatedProjectIds": ["sample-controls-project"],
+    "verificationStatus": {
+      "sourceClassification": "WORKING_HYPOTHESIS",
+      "sourceClassificationLabel": "WORKING HYPOTHESIS",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_REVIEWED"
+    },
+    "reviewDate": null,
+    "reviewer": null,
+    "limitations": ["Synthetic record; no technical source was inspected."]
+  }
+]

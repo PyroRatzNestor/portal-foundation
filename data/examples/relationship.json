@@ -1,0 +1,17 @@
+[
+  {
+    "id": "sample-project-extraction-link",
+    "sourceEntityType": "PROJECT",
+    "sourceEntityId": "sample-controls-project",
+    "relationshipType": "REFERENCES",
+    "targetEntityType": "EXTRACTION",
+    "targetEntityId": "sample-chat-001",
+    "evidenceSourceIds": ["sample-doc-a"],
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    }
+  }
+]

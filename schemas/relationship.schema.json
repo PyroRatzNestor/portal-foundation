@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/relationship.schema.json",
+  "title": "Relationship",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "sourceEntityType",
+    "sourceEntityId",
+    "relationshipType",
+    "targetEntityType",
+    "targetEntityId"
+  ],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "sourceEntityType": { "$ref": "common.schema.json#/$defs/entityType" },
+    "sourceEntityId": { "$ref": "common.schema.json#/$defs/stableId" },
+    "relationshipType": {
+      "type": "string",
+      "enum": ["RELATED_TO", "SUPPORTS", "DOCUMENTS", "LOCATED_AT", "MANUFACTURED_BY", "INSTANCE_OF", "DERIVED_FROM", "DUPLICATE_OF", "SUPERSEDES", "REFERENCES"]
+    },
+    "targetEntityType": { "$ref": "common.schema.json#/$defs/entityType" },
+    "targetEntityId": { "$ref": "common.schema.json#/$defs/stableId" },
+    "evidenceSourceIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" }
+  }
+}

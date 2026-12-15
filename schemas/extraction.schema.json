@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/extraction.schema.json",
+  "title": "Extraction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "collection": { "type": ["string", "null"], "enum": ["CHAT", "COWORK", null] },
+    "extractionNumber": { "type": ["string", "null"], "pattern": "^[0-9]{3,}$" },
+    "title": { "type": ["string", "null"] },
+    "exactFilename": { "type": ["string", "null"] },
+    "summary": { "type": ["string", "null"] },
+    "primaryCategory": { "type": ["string", "null"] },
+    "secondaryCategories": { "type": ["array", "null"], "items": { "type": "string" } },
+    "sourceConversationCount": { "type": ["integer", "null"], "minimum": 0 },
+    "sourceLocation": { "type": ["string", "null"] },
+    "sourceReference": { "type": ["string", "null"] },
+    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" },
+    "relatedExtractionIds": {
+      "type": ["array", "null"],
+      "items": { "$ref": "common.schema.json#/$defs/stableId" },
+      "uniqueItems": true
+    }
+  }
+}

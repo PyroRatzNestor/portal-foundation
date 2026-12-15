@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/technical-finding.schema.json",
+  "title": "Technical finding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "title": { "type": ["string", "null"] },
+    "subject": { "type": ["string", "null"] },
+    "findingType": {
+      "type": ["string", "null"],
+      "enum": ["FIELD_OBSERVATION", "MEASUREMENT", "CALCULATION", "MANUFACTURER_REFERENCE", "HISTORICAL_CLAIM", "WORKING_HYPOTHESIS", "CONFIRMED_FINDING", null]
+    },
+    "description": { "type": ["string", "null"] },
+    "observedValues": { "type": ["object", "null"], "additionalProperties": true },
+    "units": { "type": ["string", "null"] },
+    "sourceDocumentIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "relatedEquipmentIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "relatedProjectIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" },
+    "reviewDate": { "type": ["string", "null"], "format": "date" },
+    "reviewer": { "type": ["string", "null"] },
+    "limitations": { "type": ["array", "null"], "items": { "type": "string" } }
+  }
+}

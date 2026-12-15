@@ -1,0 +1,9 @@
+[
+  {
+    "id": "sample-organization",
+    "name": "Synthetic Organization",
+    "description": "Fictional organization for schema and relationship examples.",
+    "propertyIds": ["sample-property-001"],
+    "accessClassification": "PUBLIC"
+  }
+]

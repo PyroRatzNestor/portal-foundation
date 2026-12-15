@@ -1,0 +1,19 @@
+[
+  {
+    "id": "sample-controller-001",
+    "manufacturerId": "sample-manufacturer",
+    "equipmentType": "irrigation controller",
+    "modelNumber": "DEMO-CTRL-1",
+    "variant": "synthetic",
+    "firmware": null,
+    "technicalSubjects": ["synthetic example"],
+    "sourceDocumentIds": ["sample-doc-a"],
+    "relatedProjectIds": ["sample-controls-project"],
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    }
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "sample-property-001",
+    "organizationId": "sample-organization",
+    "name": "Synthetic Property One",
+    "description": "Fictional property with one example asset.",
+    "assetIds": ["sample-asset-001"],
+    "mapReferences": [
+      {
+        "label": "Synthetic map link",
+        "provider": "Example GIS",
+        "url": "https://example.invalid/map"
+      }
+    ],
+    "accessClassification": "PUBLIC"
+  }
+]
