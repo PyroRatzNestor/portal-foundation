@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/organization.schema.json",
+  "title": "Organization",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "name": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "propertyIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
+  }
+}

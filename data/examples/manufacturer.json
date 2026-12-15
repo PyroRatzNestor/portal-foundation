@@ -1,0 +1,10 @@
+[
+  {
+    "id": "sample-manufacturer",
+    "name": "Example Controls Ltd.",
+    "website": "https://example.invalid",
+    "productFamilies": ["Synthetic controller family"],
+    "documentationReferences": ["synthetic:manufacturer-doc"],
+    "accessClassification": "PUBLIC"
+  }
+]

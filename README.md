@@ -1,40 +1,46 @@
 # Portal Foundation
 
-A proposed reusable foundation for creating property and company portals without building each one from scratch. Each portal could have its own branding, features, and access permissions while sharing the same underlying tools.
+A reusable, independent data foundation for future technical, property, and organization-specific portals. It organizes source evidence, projects, equipment, findings, verification work, organizations, properties, and assets using stable identifiers and documented relationships.
 
-**Status:** Planning only. Uploads, portals, and integrations have not been built yet.
+**Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The historical OneDrive archive has not been supplied, read, imported, or synchronized.
 
-## What we want to support
+## Preserved objectives
 
-- Organize information by organization, property, and equipment. A property can have multiple controllers.
-- Accept spreadsheets, documents, images, and map links, with room for other useful formats later.
-- Let a user describe a portal in a prompt, then use uploaded information to populate it.
-- Preview imports before saving, match records, and flag missing information or possible duplicates.
-- Provide each organization or property with a portal link and restrict access to authorized users.
+- Organize organizations, properties, and equipment; properties may have multiple assets/controllers.
+- Prepare spreadsheet-compatible metadata and references to documents, images, and maps for structured use (direct binary upload is not part of Phase 1).
+- Support future prompt-assisted portal specifications generated from reviewed structured records.
+- Preview imports before acceptance; report schema issues, missing fields/references, and duplicate candidates.
+- Design for future organization-specific access while keeping customer information out of this public repository.
+- Explore Atlas GIS, manufacturer portals, cloud storage, and the Technician Portal as future integration points.
 
-## How information might flow
+The Foundation remains independent of the Technician Portal. Future applications may consume approved reference data; no production backend, authentication, automatic synchronization, AI retrieval, or deployment is included.
 
-1. Gather information from spreadsheets, cloud drives, maps, and manufacturer exports or links.
-2. Upload files or provide links, and review how the information will be organized.
-3. Confirm the import before it is saved and made available in a portal.
-4. Update shared information as needed, with each portal showing only the information its users are authorized to see.
+## Quick start
 
-One possible starting format is a spreadsheet with separate property and controller tabs, linked by a property ID. Actual upload formats and the import process still need to be designed.
+```sh
+python -m pip install -r requirements.txt
+python imports/validators/validate_import.py data/examples
+python -m unittest discover -s tests -v
+```
 
-## Connections to explore
+The validator only creates a review report; it never publishes or changes records. See [the manual import workflow](docs/import-workflow.md) for JSON/CSV formats, local reference data, and review steps.
 
-- **Technician Portal:** Explore whether it can serve as the central place to collect and maintain shared property and equipment information.
-- **Atlas GIS:** Start with links to maps; investigate embedding or data integration if supported.
-- **Manufacturer portals and cloud drives:** Start with links and available exports. Investigate synchronization only where supported and appropriate.
+Private review allows restricted records locally and warns about publication safety. Public-export mode is separate and strict. It rejects records that are not explicitly `PUBLIC`, lack explicit publication approval, or contain recognizable private links, paths, credentials, or other sensitive content. Screening is pattern-based, and human review is still required before any public release.
 
-The existing systems and their capabilities need to be reviewed before choosing how to integrate them. Links to external services may require their own permissions.
+## Repository guide
 
-## Privacy and security
+- [`schemas/`](schemas/): Draft 2020-12 schemas for the core data model and duplicate review groups.
+- [`data/examples/`](data/examples/): synthetic, public-only example records.
+- [`data/approved/`](data/approved/): reserved for approved records safe for this public repository; no customer data.
+- [`imports/templates/`](imports/templates/): CSV templates usable in spreadsheet software.
+- [`imports/validators/`](imports/validators/): local report-only import validation.
+- [`docs/architecture.md`](docs/architecture.md): boundaries and versioning.
+- [`docs/data-model.md`](docs/data-model.md): entities and relationships.
+- [`docs/archive-mapping.md`](docs/archive-mapping.md): archive limitations and provisional mapping.
+- [`docs/source-policy.md`](docs/source-policy.md): evidence and approval rules.
+- [`docs/import-workflow.md`](docs/import-workflow.md): manual preparation and review.
+- [`docs/future-integrations.md`](docs/future-integrations.md): integration considerations.
 
-Customer data and uploaded files should be stored in appropriate secure storage, not committed to this repository. Do not commit passwords, API keys, or other credentials. Portal access and data separation must be designed and enforced before real customer information is used.
+## Security
 
-## Suggested first steps
-
-1. Review the existing Technician Portal and available Atlas GIS sharing and export options.
-2. Define the information a property and its equipment need, along with a simple spreadsheet template.
-3. Design a safe upload and review process, then test it with sample data before using real customer information.
+This repository is public. Do not commit customer records, private cloud links, customer GIS coordinates, financial quotations, proprietary manuals, credentials, private equipment configurations, or confidential SiteOne information. Example records must be synthetic and classified `PUBLIC`. Classification labels do not enforce security; real authorization and tenant isolation are future backend requirements.

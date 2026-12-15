@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/common.schema.json",
+  "title": "Shared Portal Foundation schema definitions",
+  "$defs": {
+    "stableId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z][A-Za-z0-9._-]*$",
+      "description": "Stable, human-manageable identifier; never use a filename as an ID."
+    },
+    "verificationStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceClassification",
+        "sourceClassificationLabel",
+        "sourceInspectionStatus",
+        "technicalApprovalStatus"
+      ],
+      "properties": {
+        "sourceClassification": {
+          "type": "string",
+          "enum": [
+            "VERIFIED_SOURCE",
+            "USER_REPORTED",
+            "HISTORICAL_RECORD",
+            "WORKING_HYPOTHESIS",
+            "REQUIRES_MANUFACTURER_VERIFICATION",
+            "SUPERSEDED_VERSION",
+            "DUPLICATE_REVIEW",
+            "SOURCE_ARTIFACT_MISSING",
+            "FUTURE_PROJECT"
+          ]
+        },
+        "sourceClassificationLabel": {
+          "type": "string",
+          "enum": [
+            "VERIFIED SOURCE",
+            "USER-REPORTED",
+            "HISTORICAL RECORD",
+            "WORKING HYPOTHESIS",
+            "REQUIRES MANUFACTURER VERIFICATION",
+            "SUPERSEDED VERSION",
+            "DUPLICATE REVIEW",
+            "SOURCE ARTIFACT MISSING",
+            "FUTURE PROJECT"
+          ],
+          "description": "Original archive label, retained alongside its normalized code."
+        },
+        "sourceInspectionStatus": {
+          "type": "string",
+          "enum": ["NOT_INSPECTED", "LOCATED", "CONTENT_INSPECTED"]
+        },
+        "technicalApprovalStatus": {
+          "type": "string",
+          "enum": ["NOT_REVIEWED", "APPROVED", "REJECTED", "NOT_APPLICABLE"],
+          "description": "Independent technical review state; never inferred from source inspection."
+        }
+      }
+    },
+    "accessClassification": {
+      "type": "string",
+      "enum": ["PUBLIC", "INTERNAL", "CUSTOMER_RESTRICTED", "CONFIDENTIAL"]
+    },
+    "duplicateGroupStatus": {
+      "type": "string",
+      "enum": ["PENDING_REVIEW", "CONFIRMED_DUPLICATE", "NOT_DUPLICATES", "RESOLVED"]
+    },
+    "entityType": {
+      "type": "string",
+      "enum": [
+        "EXTRACTION",
+        "SOURCE_DOCUMENT",
+        "PROJECT",
+        "MANUFACTURER",
+        "EQUIPMENT",
+        "TECHNICAL_FINDING",
+        "VERIFICATION_ISSUE",
+        "ORGANIZATION",
+        "PROPERTY",
+        "ASSET",
+        "RELATIONSHIP",
+        "DUPLICATE_GROUP"
+      ]
+    }
+  }
+}

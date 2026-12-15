@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/verification.schema.json",
+  "title": "Verification issue",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "projectId": { "anyOf": [{ "$ref": "common.schema.json#/$defs/stableId" }, { "type": "null" }] },
+    "technicalIssue": { "type": ["string", "null"] },
+    "relevantDocumentIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "missingInformation": { "type": ["array", "null"], "items": { "type": "string" } },
+    "recommendedVerification": { "type": ["string", "null"] },
+    "priority": { "type": ["string", "null"], "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", null] },
+    "status": { "type": ["string", "null"], "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "DEFERRED", null] },
+    "resolutionNotes": { "type": ["string", "null"] },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
+  }
+}

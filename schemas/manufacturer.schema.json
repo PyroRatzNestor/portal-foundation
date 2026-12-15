@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/manufacturer.schema.json",
+  "title": "Manufacturer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "name": { "type": ["string", "null"] },
+    "website": { "type": ["string", "null"], "format": "uri" },
+    "productFamilies": { "type": ["array", "null"], "items": { "type": "string" } },
+    "documentationReferences": { "type": ["array", "null"], "items": { "type": "string" } },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
+  }
+}

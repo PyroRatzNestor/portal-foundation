@@ -1,0 +1,20 @@
+[
+  {
+    "id": "sample-controls-project",
+    "name": "Synthetic Controls Project",
+    "description": "Fictional project used to demonstrate links across entity types.",
+    "relatedExtractionIds": ["sample-chat-001", "sample-cow-001"],
+    "sourceDocumentIds": ["sample-doc-a", "sample-doc-b"],
+    "equipmentIds": ["sample-controller-001"],
+    "importantFindings": ["All names and records are synthetic."],
+    "historicalDecisions": [],
+    "outstandingQuestions": ["What evidence would be required before approving a technical finding?"],
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    },
+    "accessClassification": "PUBLIC"
+  }
+]

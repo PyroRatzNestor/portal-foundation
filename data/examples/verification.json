@@ -1,0 +1,14 @@
+[
+  {
+    "id": "sample-verification-001",
+    "projectId": "sample-controls-project",
+    "technicalIssue": "Synthetic example issue: confirm the source model before applying a reference.",
+    "relevantDocumentIds": ["sample-doc-a"],
+    "missingInformation": ["Exact model, variant, firmware, and document revision."],
+    "recommendedVerification": "Compare against an authorized manufacturer source.",
+    "priority": "LOW",
+    "status": "OPEN",
+    "resolutionNotes": null,
+    "accessClassification": "PUBLIC"
+  }
+]

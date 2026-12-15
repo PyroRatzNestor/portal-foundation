@@ -1,0 +1,48 @@
+[
+  {
+    "id": "sample-doc-a",
+    "exactFilename": "synthetic-guide-a.pdf",
+    "fileType": "PDF",
+    "sourceProvider": "Synthetic example publisher",
+    "sourceLocation": "synthetic example",
+    "sourceReference": "synthetic:guide-a",
+    "associatedProjectIds": ["sample-controls-project"],
+    "relatedExtractionIds": ["sample-chat-001"],
+    "documentPurpose": "Fictional example document metadata",
+    "revision": "Example revision A",
+    "verificationStatus": {
+      "sourceClassification": "DUPLICATE_REVIEW",
+      "sourceClassificationLabel": "DUPLICATE REVIEW",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_REVIEWED"
+    },
+    "contentInspected": false,
+    "duplicateGroupId": "sample-duplicate-group",
+    "accessClassification": "PUBLIC",
+    "fileSizeBytes": 2048,
+    "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "id": "sample-doc-b",
+    "exactFilename": "synthetic-guide-b.pdf",
+    "fileType": "PDF",
+    "sourceProvider": "Synthetic example publisher",
+    "sourceLocation": "synthetic example",
+    "sourceReference": "synthetic:guide-b",
+    "associatedProjectIds": ["sample-controls-project"],
+    "relatedExtractionIds": ["sample-cow-001"],
+    "documentPurpose": "Fictional example document metadata",
+    "revision": "Example revision B",
+    "verificationStatus": {
+      "sourceClassification": "DUPLICATE_REVIEW",
+      "sourceClassificationLabel": "DUPLICATE REVIEW",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_REVIEWED"
+    },
+    "contentInspected": false,
+    "duplicateGroupId": "sample-duplicate-group",
+    "accessClassification": "PUBLIC",
+    "fileSizeBytes": 2048,
+    "contentSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "sample-chat-001",
+    "collection": "CHAT",
+    "extractionNumber": "001",
+    "title": "Synthetic controls discussion",
+    "exactFilename": "synthetic-chat-001.txt",
+    "summary": "Fictional example record demonstrating a preserved extraction number.",
+    "primaryCategory": "controls",
+    "secondaryCategories": ["synthetic-example"],
+    "sourceConversationCount": 1,
+    "sourceLocation": "synthetic example",
+    "sourceReference": "synthetic:chat-001",
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    },
+    "relatedExtractionIds": ["sample-cow-001"],
+    "accessClassification": "PUBLIC"
+  },
+  {
+    "id": "sample-cow-001",
+    "collection": "COWORK",
+    "extractionNumber": "001",
+    "title": "Synthetic maintenance notes",
+    "exactFilename": "synthetic-cow-001.txt",
+    "summary": "Fictional example showing a separate CoWork numbering sequence.",
+    "primaryCategory": "maintenance",
+    "secondaryCategories": ["synthetic-example"],
+    "sourceConversationCount": 1,
+    "sourceLocation": "synthetic example",
+    "sourceReference": "synthetic:cow-001",
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    },
+    "relatedExtractionIds": ["sample-chat-001"],
+    "accessClassification": "PUBLIC"
+  }
+]

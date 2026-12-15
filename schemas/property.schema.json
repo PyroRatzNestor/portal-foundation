@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portal-foundation.local/schemas/property.schema.json",
+  "title": "Property",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/stableId" },
+    "organizationId": { "anyOf": [{ "$ref": "common.schema.json#/$defs/stableId" }, { "type": "null" }] },
+    "name": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "assetIds": { "type": ["array", "null"], "items": { "$ref": "common.schema.json#/$defs/stableId" }, "uniqueItems": true },
+    "mapReferences": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": ["string", "null"] },
+          "provider": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"], "format": "uri" }
+        }
+      }
+    },
+    "accessClassification": { "$ref": "common.schema.json#/$defs/accessClassification" }
+  }
+}

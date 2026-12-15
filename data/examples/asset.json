@@ -1,0 +1,20 @@
+[
+  {
+    "id": "sample-asset-001",
+    "propertyId": "sample-property-001",
+    "equipmentId": "sample-controller-001",
+    "assetTag": "SYNTH-001",
+    "description": "Synthetic controller asset.",
+    "installationInformation": {
+      "note": "Fictional example; no real location or configuration."
+    },
+    "sourceDocumentIds": ["sample-doc-a"],
+    "verificationStatus": {
+      "sourceClassification": "FUTURE_PROJECT",
+      "sourceClassificationLabel": "FUTURE PROJECT",
+      "sourceInspectionStatus": "NOT_INSPECTED",
+      "technicalApprovalStatus": "NOT_APPLICABLE"
+    },
+    "accessClassification": "PUBLIC"
+  }
+]

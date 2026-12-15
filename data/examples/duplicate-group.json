@@ -1,0 +1,12 @@
+[
+  {
+    "id": "sample-duplicate-group",
+    "memberDocumentIds": ["sample-doc-a", "sample-doc-b"],
+    "comparisonEvidence": ["Synthetic files have equal byte sizes but distinct binary hashes."],
+    "importantDifferences": ["Synthetic example only; no document content was included."],
+    "recommendedDisposition": "Review both records and source revisions; do not merge based on size.",
+    "reviewStatus": "PENDING_REVIEW",
+    "controllingDocumentId": null,
+    "accessClassification": "PUBLIC"
+  }
+]
