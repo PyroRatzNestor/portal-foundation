@@ -9,7 +9,7 @@ The Technician Portal, property portals, and other future consumers may read app
 ## Data flow
 
 1. Prepare JSON or CSV metadata records locally using the documented schemas and templates. This phase does not ingest spreadsheet workbooks, documents, images, or GIS data binaries directly.
-2. Run the validator to produce schema, relationship, missing-information, and duplicate-review findings.
+2. Run the validator to produce schema, relationship, missing-information, duplicate-review, and sensitive-content screening findings.
 3. Have a person review the report, resolve issues, and approve changes.
 4. Only then manually place approved, public-safe records into the appropriate data location.
 

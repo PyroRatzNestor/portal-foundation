@@ -36,9 +36,13 @@ The command reports each validation issue with its file, record, and field path.
 
 ## Private review and public export modes
 
-The default `private-review` mode allows restricted records for local examination. It reports their classification as a warning and never publishes or modifies data.
-
-Use strict public-export eligibility separately:
+| | `private-review` (default) | `public-export` |
+| --- | --- | --- |
+| Purpose | Examine restricted records locally | Check whether candidates may be proposed for public release |
+| Non-PUBLIC or missing classification | Warning | Error |
+| Missing or non-approved publication approval | Not checked | Error |
+| Blocking sensitive-content finding | Warning (`blocksPublicExport: true`) | Error |
+| Review-only sensitive-content finding | Warning | Warning |
 
 ```sh
 python imports/validators/validate_import.py /path/to/public-candidates \
@@ -46,9 +50,35 @@ python imports/validators/validate_import.py /path/to/public-candidates \
   --report /path/to/public-review.json
 ```
 
-`--public-export` is an alias for `--mode public-export`. Public-export mode does not copy or publish files; it only marks a report eligible when every input record is explicitly classified `PUBLIC` and carries explicit publication approval, no errors exist, and no unresolved duplicate candidates are reported.
+`--public-export` is an alias for `--mode public-export`. Neither mode copies, publishes, moves, approves, or modifies files. `publicExportEligible` is true only in public-export mode when there are no errors, no unresolved duplicate candidates, and no blocking security findings. Every input record must be explicitly `PUBLIC` and carry explicit publication approval.
 
-The approval signal may be `publicationApproved: true`, `publicationApproval: true`, `publicationApprovalStatus: "APPROVED"`, or a publication approval object with `approved: true` or `status: "APPROVED"`. These fields are external review metadata and do not replace the entity schemas or imply technical approval. A record without both explicit classification and approval is rejected for public export. UI visibility, repository visibility, or a PUBLIC label on an organization does not make child records safe for publication.
+### Publication approval
+
+Recognized approval fields are `publicationApproved: true`, `publicationApproval: true`, `publicationApprovalStatus: "APPROVED"`, or a `publicationApproval` object with `approved: true` and/or `status: "APPROVED"`. Every approval field that is present must be positive: missing, `false`, `null`, pending, rejected, lower-case, or conflicting values are rejected. In CSV, use a `publicationApprovalStatus` column set to `APPROVED`. CSV cells such as `true` stay text and are not treated as approval. These fields are external review metadata and are independent of `sourceInspectionStatus`, `contentInspected`, and `technicalApprovalStatus`. Source inspection or technical approval never counts as publication approval.
+
+### Sensitive-content screening
+
+The validator scans every string value, including nested objects and arrays, and checks field names. It reports findings in `securityFindings` and `issues` with the record ID, field path, category, severity, `blocksPublicExport`, and a recommended review action. Flagged values are withheld from reports, including schema-error messages.
+
+Blocking categories:
+
+- `PRIVATE_SHARING_LINK`: OneDrive, SharePoint, Google Drive, and Dropbox links.
+- `PRIVATE_FILE_PATH`: user profiles, OneDrive sync folders, network shares, `file:` URIs, and other local drive paths.
+- `CREDENTIAL`, `PRIVATE_KEY`, `CONNECTION_STRING`: common token formats, Bearer/Basic values, password, key, or token assignments, private key blocks, and connection strings with embedded credentials.
+- `RESTRICTION_MARKER`: markers such as "confidential", "internal use only", "customer restricted", or "do not distribute".
+- `GIS_COORDINATES`: precise coordinates with at least four decimal places, degree-minute-second coordinates, or coordinate-named fields.
+- `FINANCIAL_DETAIL`: currency amounts together with quotation, pricing, cost, or margin terms, and price- or cost-named fields.
+- `NETWORK_CONFIGURATION`: MAC addresses, IP addresses next to network terms, and network-named fields.
+
+Ambiguous content is reported as a non-blocking warning for human review. Examples are "proprietary", a currency amount without pricing terms, a Windows system path such as `C:\ProgramData`, a bare IP address, or wording such as "the password is …".
+
+### Limitations and human review
+
+Screening is a conservative, pattern-based aid. It cannot identify every form of confidential information. It does not recognize customer names, personal contact details, free-form credentials without `:` or `=` (for example, "login admin / admin123"), IPv6 addresses, or sensitive content inside referenced binary documents. Reference-data files are used only to resolve IDs and are not screened as export candidates. `publicExportEligible` does not mean human security review has been completed: a person must still review and approve every public release. This repository does not provide production authentication, authorization, tenant isolation, or data-loss prevention.
+
+### Handling rejected records
+
+Keep rejected or restricted records in secure local storage outside this public repository. Do not commit, paste, or attach them to issues or pull requests. Remove or generalize the flagged content in the source record, or reclassify the record, then rerun the validator. If a flagged credential may be real, rotate or revoke it and check repository history before pushing. Reports withhold flagged values, but they still include file paths and record IDs, so share reports only with authorized reviewers.
 
 ## Duplicate review
 

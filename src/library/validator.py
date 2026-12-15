@@ -13,6 +13,8 @@ from typing import Any
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
+from .screening import screen_record, withheld_values
+
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "schemas"
 COMMON_SCHEMA_ID = "https://portal-foundation.local/schemas/common.schema.json"
@@ -102,6 +104,9 @@ CLASSIFICATION_LABELS = {
     "SOURCE_ARTIFACT_MISSING": "SOURCE ARTIFACT MISSING",
     "FUTURE_PROJECT": "FUTURE PROJECT",
 }
+
+# Schema rules whose messages list property names only, never the instance values.
+_NAME_ONLY_VALIDATORS = {"required", "additionalProperties", "unevaluatedProperties", "dependentRequired"}
 
 
 @lru_cache(maxsize=None)
@@ -331,22 +336,33 @@ def validate_paths(
 
     ids_by_type: dict[str, set[str]] = defaultdict(set)
     ids_global: dict[str, dict[str, Any]] = {}
+    security_findings: list[dict[str, Any]] = []
+    withheld: set[str] = set()
     for entry in records:
         entity_type = entry["entityType"]
         record = entry["record"]
         path = entry["path"]
         record_id = record.get("id") if isinstance(record.get("id"), str) else None
+        findings = screen_record(record)
+        record_withheld = withheld_values(record, findings)
+        withheld.update(record_withheld)
         validator = _validator_for(entity_type)
         validation_record = dict(record)
         validation_record.pop("publicationApproved", None)
         validation_record.pop("publicationApproval", None)
         validation_record.pop("publicationApprovalStatus", None)
         for error in sorted(validator.iter_errors(validation_record), key=lambda item: list(item.absolute_path)):
+            message = error.message
+            if error.validator not in _NAME_ONLY_VALIDATORS and _mentions_withheld(error.instance, record_withheld):
+                message = (
+                    f"Schema rule '{error.validator}' failed; the value is withheld from this report "
+                    "because screening flagged it as potentially sensitive."
+                )
             issues.append(_issue(
                 "error",
                 f"{path}{_path_string(error.absolute_path)}",
                 record_id,
-                error.message,
+                message,
             ))
         if record_id is not None:
             if record_id in ids_global:
@@ -412,20 +428,45 @@ def validate_paths(
                     record_id,
                     "Public export rejected: accessClassification must be explicitly PUBLIC.",
                 ))
-            approval = record.get("publicationApproval")
-            approved = record.get("publicationApproved") is True
-            approved = approved or record.get("publicationApprovalStatus") == "APPROVED"
-            if isinstance(approval, dict):
-                approved = approved or approval.get("approved") is True
-                approved = approved or approval.get("status") == "APPROVED"
-            approved = approved or approval is True
+            approved, signalled = _publication_approval(record)
             if not approved:
+                message = "Public export rejected: explicit publication approval is required."
+                if signalled:
+                    message += (
+                        " Every publication approval field present must be true or APPROVED;"
+                        " false, null, pending, rejected, or unrecognized values block export."
+                    )
                 issues.append(_issue(
                     "error",
                     f"{path}$.publicationApproved",
                     record_id,
-                    "Public export rejected: explicit publication approval is required.",
+                    message,
                 ))
+        if not entry["isReference"]:
+            for finding in findings:
+                field_path = _path_string(finding.path)
+                blocks = finding.blocking and validation_mode == "public-export"
+                if finding.blocking:
+                    suffix = (
+                        " Public export is blocked until it is removed."
+                        if blocks else " This would block public export."
+                    )
+                else:
+                    suffix = " Flagged for human review; not blocking on its own."
+                security_issue = _issue(
+                    "error" if blocks else "warning",
+                    f"{path}{field_path}",
+                    record_id,
+                    finding.reason + suffix,
+                )
+                security_issue.update({
+                    "fieldPath": field_path,
+                    "category": finding.category,
+                    "blocksPublicExport": finding.blocking,
+                    "recommendedAction": finding.recommended_action,
+                })
+                issues.append(security_issue)
+                security_findings.append(security_issue)
         if not entry["isReference"]:
             for field in MISSING_INFORMATION.get(entity_type, ()):
                 if record.get(field) in (None, "", []):
@@ -492,31 +533,119 @@ def validate_paths(
                 ))
 
     duplicate_candidates = _find_duplicate_candidates(records, issues)
+    _withhold_from_report(issues, duplicate_candidates, withheld)
     counts: dict[str, int] = defaultdict(int)
     for entry in records:
         if not entry["isReference"]:
             counts[entry["entityType"]] += 1
     error_count = sum(item["severity"] == "error" for item in issues)
+    blocking_findings = sum(item["blocksPublicExport"] for item in security_findings)
     return {
         "reportVersion": "1.0",
         "accepted": False,
         "validationMode": validation_mode,
         "publicExportEligible": (
-            validation_mode == "public-export" and error_count == 0 and not duplicate_candidates
+            validation_mode == "public-export"
+            and error_count == 0
+            and not duplicate_candidates
+            and blocking_findings == 0
         ),
+        "humanReviewRequired": True,
         "summary": {
             "inputRecords": sum(counts.values()),
             "recordsByType": dict(sorted(counts.items())),
             "errors": error_count,
             "warnings": sum(item["severity"] == "warning" for item in issues),
+            "securityFindings": len(security_findings),
+            "blockingSecurityFindings": blocking_findings,
         },
         "issues": issues,
         "duplicateCandidates": duplicate_candidates,
+        "securityFindings": security_findings,
         "notes": [
             "This is a review report only. No records were accepted, published, changed, or deleted.",
             "Historical archive totals and identities are not inferred from this import.",
+            "Sensitive-content screening is conservative and pattern-based; it cannot identify every form of "
+            "confidential information. Flagged values are withheld from this report.",
+            "publicExportEligible does not mean human security review has been completed; a human reviewer "
+            "must still approve every public release.",
         ],
     }
+
+
+def _publication_approval(record: dict[str, Any]) -> tuple[bool, bool]:
+    """Return (approved, any approval field present); every present signal must be positive."""
+    signals: list[bool] = []
+    if "publicationApproved" in record:
+        signals.append(record["publicationApproved"] is True)
+    if "publicationApprovalStatus" in record:
+        signals.append(record["publicationApprovalStatus"] == "APPROVED")
+    if "publicationApproval" in record:
+        approval = record["publicationApproval"]
+        if isinstance(approval, dict):
+            nested: list[bool] = []
+            if "approved" in approval:
+                nested.append(approval["approved"] is True)
+            if "status" in approval:
+                nested.append(approval["status"] == "APPROVED")
+            signals.append(bool(nested) and all(nested))
+        else:
+            signals.append(approval is True)
+    return bool(signals) and all(signals), bool(signals)
+
+
+def _mentions_withheld(instance: Any, withheld: set[str]) -> bool:
+    if not withheld or instance is None or isinstance(instance, bool):
+        return False
+    if isinstance(instance, str):
+        return instance in withheld
+    if isinstance(instance, (int, float)):
+        return str(instance) in withheld
+    if isinstance(instance, dict):
+        return any(
+            key in withheld or _mentions_withheld(value, withheld)
+            for key, value in instance.items()
+        )
+    if isinstance(instance, list):
+        return any(_mentions_withheld(value, withheld) for value in instance)
+    return False
+
+
+def _withhold_from_report(
+    issues: list[dict[str, Any]],
+    duplicate_candidates: list[dict[str, Any]],
+    withheld: set[str],
+) -> None:
+    """Replace any flagged value that would otherwise be echoed in report text or identifiers."""
+    if not withheld:
+        return
+    variants = sorted(
+        {
+            form
+            for value in withheld
+            if len(value) >= 4
+            for form in (value, json.dumps(value, ensure_ascii=False)[1:-1], repr(value)[1:-1])
+        },
+        key=len,
+        reverse=True,
+    )
+
+    def scrub(text: str) -> str:
+        for variant in variants:
+            text = text.replace(variant, "[WITHHELD]")
+        return text
+
+    for issue in issues:
+        for field in ("message", "path", "fieldPath"):
+            if isinstance(issue.get(field), str):
+                issue[field] = scrub(issue[field])
+        if issue.get("recordId") in withheld:
+            issue["recordId"] = "[WITHHELD]"
+    for candidate in duplicate_candidates:
+        candidate["documentIds"] = [
+            "[WITHHELD]" if document_id in withheld else document_id
+            for document_id in candidate["documentIds"]
+        ]
 
 
 def _find_duplicate_candidates(

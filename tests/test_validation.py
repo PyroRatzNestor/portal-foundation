@@ -331,5 +331,371 @@ class ImportValidationTests(unittest.TestCase):
             self.assertIn('"accepted": false', result.stdout)
 
 
+def _fictional(*parts: str) -> str:
+    """Assemble fictional secret-shaped values at runtime so no literal token is committed."""
+    return "".join(parts)
+
+
+def _public(record: dict) -> dict:
+    return {**record, "accessClassification": "PUBLIC", "publicationApproved": True}
+
+
+class PublicExportSecurityTests(unittest.TestCase):
+    def _validate(self, filename, records, mode="public-export"):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / filename
+            path.write_text(json.dumps(records), encoding="utf-8")
+            return validate_paths([path], validation_mode=mode)
+
+    def _assert_not_exposed(self, report, *values):
+        rendered = json.dumps(report, ensure_ascii=False)
+        for value in values:
+            self.assertNotIn(value, rendered)
+            self.assertNotIn(json.dumps(value, ensure_ascii=False)[1:-1], rendered)
+
+    def _assert_blocked(self, report, field_path, category, *sensitive_values):
+        matches = [
+            finding for finding in report["securityFindings"]
+            if finding["fieldPath"] == field_path and finding["category"] == category
+        ]
+        self.assertTrue(matches, report["securityFindings"])
+        self.assertTrue(all(item["blocksPublicExport"] for item in matches))
+        self.assertTrue(all(item["severity"] == "error" for item in matches))
+        self.assertFalse(report["publicExportEligible"])
+        self._assert_not_exposed(report, *sensitive_values)
+
+    def test_public_export_blocks_private_onedrive_references_in_every_field_shape(self):
+        share = "https://1drv.ms/f/s!FictionalShareId000"
+        business = "https://fictional-my.sharepoint.com/personal/fictional_user/Documents/archive"
+        live = "https://onedrive.live.com/?cid=FICTIONAL0000&id=FICTIONAL0000%21101"
+        windows_path = "C:\\Users\\fictional.user\\OneDrive - Fictional Org\\Archive\\guide.pdf"
+        mac_path = "/Users/fictional/Library/CloudStorage/OneDrive-Personal/archive/plan.pdf"
+        cases = [
+            ("source-document.json", {"id": "doc-ref", "sourceReference": share},
+             "$.sourceReference", "PRIVATE_SHARING_LINK", share),
+            ("source-document.json", {"id": "doc-loc", "sourceLocation": windows_path},
+             "$.sourceLocation", "PRIVATE_FILE_PATH", windows_path),
+            ("organization.json", {"id": "org-desc", "name": "Fictional", "description": f"Copy: {business}"},
+             "$.description", "PRIVATE_SHARING_LINK", business),
+            ("organization.json", {"id": "org-notes", "name": "Fictional", "notes": f"Synced from {mac_path}"},
+             "$.notes", "PRIVATE_FILE_PATH", mac_path),
+            ("property.json", {"id": "prop-map", "name": "Fictional", "mapReferences": [{"label": "Map", "url": live}]},
+             "$.mapReferences[0].url", "PRIVATE_SHARING_LINK", live),
+            ("asset.json", {"id": "asset-nested", "installationInformation": {"archive": {"folder": windows_path}}},
+             "$.installationInformation.archive.folder", "PRIVATE_FILE_PATH", windows_path),
+            ("manufacturer.json", {"id": "mfr-array", "name": "Fictional", "documentationReferences": ["synthetic:a", share]},
+             "$.documentationReferences[1]", "PRIVATE_SHARING_LINK", share),
+        ]
+        for filename, record, field_path, category, value in cases:
+            with self.subTest(field=field_path):
+                report = self._validate(filename, [_public(record)])
+                self._assert_blocked(report, field_path, category, value)
+
+    def test_private_review_keeps_onedrive_records_available_as_warnings(self):
+        share = "https://1drv.ms/f/s!FictionalShareId000"
+        report = self._validate("source-document.json", [{
+            "id": "restricted-doc",
+            "sourceReference": share,
+            "accessClassification": "CUSTOMER_RESTRICTED",
+        }], mode="private-review")
+        self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+        finding = report["securityFindings"][0]
+        self.assertEqual(finding["category"], "PRIVATE_SHARING_LINK")
+        self.assertEqual(finding["severity"], "warning")
+        self.assertTrue(finding["blocksPublicExport"])
+        self._assert_not_exposed(report, share)
+
+    def test_public_export_blocks_recognized_credentials_without_exposing_them(self):
+        api_key = _fictional("sk_", "live_", "FICTIONAL0000000000000000")
+        aws_key = _fictional("AKIA", "FICTIONAL0000000")
+        jwt = _fictional("eyJmaWN0aW9uYWwi", "OiJ0b2tlbiJ9.", "eyJzdWIiOiJmaWN0aW9uYWwifQ.", "RklDVElPTkFMMDAw")
+        password = "Fict1onal-Only!"
+        key_body = "RklDVElPTkFMIEtFWSBNQVRFUklBTA=="
+        private_key = "\n".join([
+            _fictional("-----BEGIN ", "RSA PRIVATE KEY-----"),
+            key_body,
+            _fictional("-----END ", "RSA PRIVATE KEY-----"),
+        ])
+        auth_token = "fictional-auth-token-0000-1111"
+        db_password = "Fict1onalDbPass"
+        cases = [
+            ("api key", f"Integration api_key={api_key}", "CREDENTIAL", api_key),
+            ("access key id", f"Archive sync key {aws_key}", "CREDENTIAL", aws_key),
+            ("bearer token", f"Authorization: Bearer {jwt}", "CREDENTIAL", jwt),
+            ("password assignment", f"admin password: {password}", "CREDENTIAL", password),
+            ("private key", private_key, "PRIVATE_KEY", key_body),
+            ("auth token", f"auth_token={auth_token}", "CREDENTIAL", auth_token),
+            ("url connection string",
+             f"postgresql://fictional_user:{db_password}@db.example.invalid:5432/archive",
+             "CONNECTION_STRING", db_password),
+            ("key-value connection string",
+             f"Server=db.example.invalid;Database=archive;User Id=svc;Password={db_password};",
+             "CONNECTION_STRING", db_password),
+        ]
+        for name, text, category, secret in cases:
+            with self.subTest(case=name):
+                report = self._validate("organization.json", [_public({
+                    "id": "org-secret", "name": "Fictional", "description": text,
+                })])
+                self._assert_blocked(report, "$.description", category, text, secret)
+
+    def test_nested_credentials_are_blocked_and_schema_errors_do_not_echo_them(self):
+        secret = "Fict1onal-Nested-Secret"
+        token = _fictional("ghp_", "FICTIONAL" * 4)
+        cases = [
+            ("technical-finding.json",
+             {"id": "finding-nested", "observedValues": {"integration": {"apiKey": secret}}},
+             "$.observedValues.integration.apiKey", secret),
+            ("asset.json",
+             {"id": "asset-nested", "installationInformation": {"access": {"notes": [f"token: {token}"]}}},
+             "$.installationInformation.access.notes[0]", token),
+            ("project.json",
+             {"id": "project-array", "outstandingQuestions": [f"Is password={secret} still valid?"]},
+             "$.outstandingQuestions[0]", secret),
+            ("organization.json",
+             {"id": "org-schema", "name": "Fictional", "description": {"password": secret}},
+             "$.description.password", secret),
+        ]
+        for filename, record, field_path, value in cases:
+            with self.subTest(field=field_path):
+                report = self._validate(filename, [_public(record)])
+                self._assert_blocked(report, field_path, "CREDENTIAL", value)
+        schema_errors = [
+            issue for issue in report["issues"]
+            if issue["path"].endswith("$.description") and "category" not in issue
+        ]
+        self.assertTrue(schema_errors, report["issues"])
+        self.assertTrue(all("withheld" in issue["message"] for issue in schema_errors))
+
+    def test_public_export_rejects_every_non_public_classification(self):
+        missing = object()
+        for classification in ("INTERNAL", "CUSTOMER_RESTRICTED", "CONFIDENTIAL", missing, None, "SECRET", "public", ""):
+            with self.subTest(classification=classification if classification is not missing else "missing"):
+                record = {"id": "org-class", "name": "Fictional", "publicationApproved": True}
+                if classification is not missing:
+                    record["accessClassification"] = classification
+                report = self._validate("organization.json", [record])
+                self.assertFalse(report["publicExportEligible"])
+                self.assertTrue(any(
+                    issue["path"].endswith("$.accessClassification") and "explicitly PUBLIC" in issue["message"]
+                    for issue in report["issues"]
+                ), report["issues"])
+        for classification in ("INTERNAL", "CUSTOMER_RESTRICTED", "CONFIDENTIAL"):
+            with self.subTest(private_review=classification):
+                report = self._validate("organization.json", [{
+                    "id": "org-class", "name": "Fictional", "accessClassification": classification,
+                }], mode="private-review")
+                self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+                self.assertFalse(report["publicExportEligible"])
+
+    def test_public_export_rejects_missing_false_null_pending_rejected_or_conflicting_approval(self):
+        cases = {
+            "missing": {},
+            "false": {"publicationApproved": False},
+            "null": {"publicationApproved": None},
+            "string true": {"publicationApproved": "true"},
+            "null approval": {"publicationApproval": None},
+            "pending status": {"publicationApprovalStatus": "PENDING"},
+            "rejected status": {"publicationApprovalStatus": "REJECTED"},
+            "lowercase status": {"publicationApprovalStatus": "approved"},
+            "pending object": {"publicationApproval": {"status": "PENDING"}},
+            "rejected object": {"publicationApproval": {"approved": False, "status": "REJECTED"}},
+            "approved but rejected status": {"publicationApproved": True, "publicationApprovalStatus": "REJECTED"},
+            "approved object but pending": {"publicationApproval": {"approved": True, "status": "PENDING"}},
+        }
+        for name, approval in cases.items():
+            with self.subTest(approval=name):
+                report = self._validate("organization.json", [{
+                    "id": "org-approval", "name": "Fictional", "accessClassification": "PUBLIC", **approval,
+                }])
+                self.assertFalse(report["publicExportEligible"])
+                self.assertTrue(any(
+                    "explicit publication approval" in issue["message"] for issue in report["issues"]
+                ), report["issues"])
+
+    def test_public_export_accepts_only_recognized_explicit_approval_forms(self):
+        for approval in (
+            {"publicationApproved": True},
+            {"publicationApproval": True},
+            {"publicationApprovalStatus": "APPROVED"},
+            {"publicationApproval": {"approved": True}},
+            {"publicationApproval": {"status": "APPROVED"}},
+            {"publicationApproval": {"approved": True, "status": "APPROVED", "approvedBy": "fictional-reviewer"}},
+        ):
+            with self.subTest(approval=approval):
+                report = self._validate("organization.json", [{
+                    "id": "org-approved", "name": "Fictional", "accessClassification": "PUBLIC", **approval,
+                }])
+                self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+                self.assertTrue(report["publicExportEligible"])
+                self.assertTrue(report["humanReviewRequired"])
+
+    def test_source_inspection_and_technical_approval_are_not_publication_approval(self):
+        report = self._validate("source-document.json", [{
+            "id": "doc-technical",
+            "accessClassification": "PUBLIC",
+            "contentInspected": True,
+            "verificationStatus": {
+                "sourceClassification": "VERIFIED_SOURCE",
+                "sourceClassificationLabel": "VERIFIED SOURCE",
+                "sourceInspectionStatus": "CONTENT_INSPECTED",
+                "technicalApprovalStatus": "APPROVED",
+            },
+        }])
+        self.assertFalse(report["publicExportEligible"])
+        self.assertTrue(any(
+            issue["path"].endswith("$.publicationApproved") and "explicit publication approval" in issue["message"]
+            for issue in report["issues"]
+        ))
+
+    def test_public_records_with_sensitive_content_are_blocked(self):
+        cases = [
+            ("customer network share", "organization.json",
+             {"name": "Fictional", "description": "Drawings: \\\\fictional-fs01\\customers\\fictional-co\\plan.dwg"},
+             "$.description", "PRIVATE_FILE_PATH"),
+            ("customer drive path", "source-document.json",
+             {"sourceLocation": "D:\\Customers\\Fictional Co\\Quotes\\rooftop.xlsx"},
+             "$.sourceLocation", "PRIVATE_FILE_PATH"),
+            ("restricted document reference", "source-document.json",
+             {"sourceReference": "CUSTOMER RESTRICTED drawing set FICT-001; do not distribute"},
+             "$.sourceReference", "RESTRICTION_MARKER"),
+            ("coordinates in text", "property.json",
+             {"name": "Fictional", "description": "Rooftop unit at 12.345678, -45.678901"},
+             "$.description", "GIS_COORDINATES"),
+            ("coordinates in nested map label", "property.json",
+             {"name": "Fictional", "mapReferences": [{"label": "Pin 12.3456,-45.6789", "url": "https://example.invalid/map"}]},
+             "$.mapReferences[0].label", "GIS_COORDINATES"),
+            ("financial quotation", "organization.json",
+             {"name": "Fictional", "description": "Quoted $12,500.00 for controller replacement at 18% margin."},
+             "$.description", "FINANCIAL_DETAIL"),
+            ("equipment configuration", "organization.json",
+             {"name": "Fictional", "description": "Controller IP 10.20.30.40, MAC 00:1A:2B:3C:4D:5E"},
+             "$.description", "NETWORK_CONFIGURATION"),
+            ("confidential business notes", "organization.json",
+             {"name": "Fictional", "description": "Confidential: fictional contract renewal negotiation notes."},
+             "$.description", "RESTRICTION_MARKER"),
+        ]
+        for name, filename, record, field_path, category in cases:
+            with self.subTest(case=name):
+                report = self._validate(filename, [_public({"id": "public-sensitive", **record})])
+                value = record[field_path.split(".")[1].split("[")[0]]
+                values = [value] if isinstance(value, str) else []
+                self._assert_blocked(report, field_path, category, *values)
+
+    def test_nested_sensitive_field_names_are_blocked(self):
+        report = self._validate("technical-finding.json", [_public({
+            "id": "finding-config",
+            "observedValues": {
+                "site": {"latitude": 12.3456, "longitude": -45.6789},
+                "network": {"ipAddress": "10.20.30.40"},
+                "commercial": {"unitPrice": 1234.5},
+            },
+        })])
+        self._assert_blocked(report, "$.observedValues.site.latitude", "GIS_COORDINATES", "12.3456")
+        self._assert_blocked(report, "$.observedValues.network.ipAddress", "NETWORK_CONFIGURATION", "10.20.30.40")
+        self._assert_blocked(report, "$.observedValues.commercial.unitPrice", "FINANCIAL_DETAIL", "1234.5")
+
+    def test_sensitive_field_names_are_withheld_from_paths_and_messages(self):
+        report = self._validate("technical-finding.json", [_public({
+            "id": "finding-keyed",
+            "observedValues": {"10.20.30.40 gateway": {"status": "online"}},
+        })])
+        self._assert_blocked(report, "$.observedValues.[WITHHELD]", "NETWORK_CONFIGURATION", "10.20.30.40")
+        self.assertTrue(any(
+            "'accessClassification'" in issue["message"] for issue in report["issues"]
+        ), report["issues"])
+
+    def test_ambiguous_content_is_flagged_for_review_without_claiming_clearance(self):
+        text = (
+            "Uses a proprietary fictional bus protocol; replacement module about $40. "
+            "Logs are written under C:\\ProgramData\\FictionalVendor\\logs."
+        )
+        report = self._validate("organization.json", [_public({
+            "id": "org-ambiguous", "name": "Fictional", "description": text,
+        })])
+        categories = {finding["category"] for finding in report["securityFindings"]}
+        self.assertEqual(categories, {"RESTRICTION_MARKER", "FINANCIAL_DETAIL", "PRIVATE_FILE_PATH"})
+        for finding in report["securityFindings"]:
+            self.assertEqual(finding["severity"], "warning")
+            self.assertFalse(finding["blocksPublicExport"])
+            self.assertIn("human review", finding["recommendedAction"].lower())
+        self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+        self.assertTrue(report["publicExportEligible"])
+        self.assertTrue(report["humanReviewRequired"])
+        self.assertTrue(any("not mean human security review" in note for note in report["notes"]))
+        self._assert_not_exposed(report, text)
+
+    def test_synthetic_examples_and_benign_public_text_have_no_security_findings(self):
+        examples = validate_paths(sorted((ROOT / "data/examples").glob("*.json")))
+        self.assertEqual(examples["securityFindings"], [])
+        report = self._validate("organization.json", [_public({
+            "id": "org-benign",
+            "name": "Example Controls Ltd.",
+            "description": (
+                "Firmware 10.2.0.1 notes are at https://example.invalid/docs. Records were listed in the "
+                "OneDrive archive inventory. The password reset procedure is in section 4."
+            ),
+        })])
+        self.assertEqual(report["securityFindings"], [])
+        self.assertTrue(report["publicExportEligible"])
+
+    def test_security_findings_include_review_fields_and_input_is_not_modified(self):
+        secret = "Fict1onal-Structure-Secret"
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "organization.json"
+            path.write_text(json.dumps(_public({
+                "id": "org-structure", "name": "Fictional", "description": f"password={secret}",
+            })), encoding="utf-8")
+            original = path.read_bytes()
+            report = validate_paths([path], validation_mode="public-export")
+            self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(report["accepted"])
+        finding = report["securityFindings"][0]
+        self.assertEqual(finding["recordId"], "org-structure")
+        self.assertEqual(finding["fieldPath"], "$.description")
+        self.assertEqual(finding["category"], "CREDENTIAL")
+        self.assertEqual(finding["severity"], "error")
+        self.assertTrue(finding["recommendedAction"])
+        self.assertTrue(finding["path"].endswith("organization.json#1$.description"))
+        self.assertIn(finding, report["issues"])
+        self.assertEqual(report["summary"]["blockingSecurityFindings"], 1)
+        self._assert_not_exposed(report, secret)
+
+    def test_csv_public_export_is_screened(self):
+        share = "https://1drv.ms/x/s!FictionalCsvShare00"
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "organization.csv"
+            with path.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.writer(file)
+                writer.writerow(["id", "name", "description", "accessClassification", "publicationApprovalStatus"])
+                writer.writerow(["org-csv", "Fictional", f"Archive: {share}", "PUBLIC", "APPROVED"])
+                writer.writerow(["org-csv-clean", "Fictional Clean", "Public summary.", "PUBLIC", "APPROVED"])
+            report = validate_paths([path], validation_mode="public-export")
+        self._assert_blocked(report, "$.description", "PRIVATE_SHARING_LINK", share)
+        self.assertEqual({finding["recordId"] for finding in report["securityFindings"]}, {"org-csv"})
+
+    def test_cli_public_export_blocks_secret_without_printing_it(self):
+        secret = _fictional("sk_", "test_", "FICTIONALCLI00000000")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "organization.json"
+            path.write_text(json.dumps(_public({
+                "id": "org-cli", "name": "Fictional", "description": f"api_key={secret}",
+            })), encoding="utf-8")
+            report_path = Path(temporary) / "report.json"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "imports/validators/validate_import.py"), str(path),
+                 "--public-export", "--report", str(report_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            saved = report_path.read_text(encoding="utf-8")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('"CREDENTIAL"', result.stdout)
+        self.assertIn('"publicExportEligible": false', result.stdout)
+        for output in (result.stdout, result.stderr, saved):
+            self.assertNotIn(secret, output)
+
+
 if __name__ == "__main__":
     unittest.main()
