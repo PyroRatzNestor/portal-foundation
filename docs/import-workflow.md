@@ -46,7 +46,7 @@ python imports/validators/validate_import.py /path/to/public-candidates \
   --report /path/to/public-review.json
 ```
 
-`--public-export` is an alias for `--mode public-export`. Public-export mode does not copy or publish files; it only marks a report eligible when every input record is explicitly classified `PUBLIC` and carries explicit publication approval.
+`--public-export` is an alias for `--mode public-export`. Public-export mode does not copy or publish files; it only marks a report eligible when every input record is explicitly classified `PUBLIC` and carries explicit publication approval, no errors exist, and no unresolved duplicate candidates are reported.
 
 The approval signal may be `publicationApproved: true`, `publicationApproval: true`, `publicationApprovalStatus: "APPROVED"`, or a publication approval object with `approved: true` or `status: "APPROVED"`. These fields are external review metadata and do not replace the entity schemas or imply technical approval. A record without both explicit classification and approval is rejected for public export. UI visibility, repository visibility, or a PUBLIC label on an organization does not make child records safe for publication.
 

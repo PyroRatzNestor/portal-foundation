@@ -501,7 +501,9 @@ def validate_paths(
         "reportVersion": "1.0",
         "accepted": False,
         "validationMode": validation_mode,
-        "publicExportEligible": validation_mode == "public-export" and error_count == 0,
+        "publicExportEligible": (
+            validation_mode == "public-export" and error_count == 0 and not duplicate_candidates
+        ),
         "summary": {
             "inputRecords": sum(counts.values()),
             "recordsByType": dict(sorted(counts.items())),

@@ -184,6 +184,25 @@ class ImportValidationTests(unittest.TestCase):
             self.assertEqual(report["summary"]["errors"], 0)
             self.assertTrue(report["publicExportEligible"])
 
+    def test_public_export_is_blocked_by_unresolved_duplicate_candidates(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "documents.json"
+            documents = [
+                {
+                    "id": f"SRC-DUP-{n}",
+                    "exactFilename": "same.pdf",
+                    "accessClassification": "PUBLIC",
+                    "publicationApproved": True,
+                }
+                for n in (1, 2)
+            ]
+            path.write_text(json.dumps({"formatVersion": "1.0", "entityType": "source-document", "records": documents}), encoding="utf-8")
+
+            report = validate_paths([path], validation_mode="public-export")
+            self.assertTrue(report["duplicateCandidates"])
+            self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+            self.assertFalse(report["publicExportEligible"])
+
     def test_duplicate_ids_and_missing_references_are_errors(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
