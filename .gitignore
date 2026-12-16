@@ -7,10 +7,11 @@ venv/
 
 # Private historical staging belongs outside this public repository.
 # These rules are only a safety net; see docs/historical-import.md.
-/private-staging/
-/staging/
-/private/
-/reports/
+private-staging/
+staging/
+private/
+reports/
+crosswalk/
 *.private.json
 *.private.csv
 *.report.json

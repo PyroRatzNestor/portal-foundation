@@ -831,6 +831,9 @@ class ApprovedDataAndStagingTests(unittest.TestCase):
         for path in (
             "private-staging/working/project-phase-2a.json",
             "staging/original/archive.csv",
+            "imports/staging/working/project.csv",
+            "data/crosswalk/project-names.csv",
+            "imports/reports/preview-001.json",
             "private/notes.txt",
             "reports/preview.json",
             "data/approved/project/project-history.private.json",
@@ -850,7 +853,7 @@ class ApprovedDataAndStagingTests(unittest.TestCase):
             with self.subTest(not_ignored=path):
                 self.assertEqual(check_ignore(path), 1)
         tracked_but_ignored = subprocess.run(
-            [git, "-C", str(ROOT), "ls-files", "-ci", "--exclude-standard"],
+            [git, "-C", str(ROOT), "ls-files", "-ci", "--exclude-per-directory=.gitignore"],
             capture_output=True, text=True, check=True,
         ).stdout
         self.assertEqual(tracked_but_ignored, "")

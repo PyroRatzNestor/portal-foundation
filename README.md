@@ -33,7 +33,7 @@ Private review allows restricted records locally and warns about publication saf
 
 - [`schemas/`](schemas/): Draft 2020-12 schemas for the core data model and duplicate review groups.
 - [`data/examples/`](data/examples/): synthetic, public-only example records.
-- [`data/approved/`](data/approved/): publication-approved `PUBLIC` records organized by entity type; no customer data.
+- [`data/approved/`](data/approved/): reserved for publication-approved `PUBLIC` synthetic records organized by entity type; no customer data.
 - [`imports/templates/`](imports/templates/): CSV templates usable in spreadsheet software.
 - [`imports/validators/`](imports/validators/): local report-only import validation.
 - [`docs/architecture.md`](docs/architecture.md): boundaries and versioning.
