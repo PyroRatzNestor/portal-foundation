@@ -36,6 +36,7 @@ Check requirements for contradictions, faulty assumptions, security risks, unnec
 - Technician Portal owns field-facing applications, calculators, diagnostics, and technician workflows. Keep both repositories independently maintainable. Changes to Technician Portal require separate authorization; do not modify external archives as part of this repository.
 - Phase 1 uses static JSON, documented CSV templates, and manually reviewed imports only.
 - Do not add a production backend, authentication, synchronization, AI retrieval, or deployment in this phase.
+- Phase 2 prepares historical knowledge integration through private staging, preview reports, and reviewed promotion (`docs/historical-import.md`). Phase 1 limits still apply unless Command Center authorizes a change.
 - Keep schemas and records suitable for later consumption by portals and integrations.
 
 ## Data and evidence
@@ -59,6 +60,7 @@ Future records may cover pump stations, hydraulic calculations, VFDs, PLCs, irri
 - Never commit customer records, private sharing links, customer GIS coordinates, financial quotations, proprietary manuals, credentials, private equipment configurations, or confidential SiteOne information.
 - Do not treat UI hiding as authorization. Tenant isolation and authorization require a future backend.
 - Before adding data or files, check that they are safe for a public repository.
+- Keep private staging packages, working copies, project-name crosswalks, and validation reports outside this repository. `.gitignore` rules are only a safety net.
 
 ## Changes and validation
 

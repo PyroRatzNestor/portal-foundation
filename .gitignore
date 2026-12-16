@@ -4,3 +4,31 @@ __pycache__/
 venv/
 .pytest_cache/
 .coverage
+
+# Private historical staging belongs outside this public repository.
+# These rules are only a safety net; see docs/historical-import.md.
+/private-staging/
+/staging/
+/private/
+/reports/
+*.private.json
+*.private.csv
+*.report.json
+
+# Original archive documents, office files, and archives are never committed here.
+*.xlsx
+*.xlsm
+*.xls
+*.docx
+*.doc
+*.pptx
+*.pdf
+*.zip
+*.7z
+
+# Credentials.
+.env
+.env.*
+*.pem
+*.key
+*.pfx

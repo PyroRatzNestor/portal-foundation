@@ -4,6 +4,8 @@ A reusable, independent data foundation for future technical, property, and orga
 
 **Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The historical OneDrive archive has not been supplied, read, imported, or synchronized.
 
+**Phase 2 status:** In development. [The historical import workflow](docs/historical-import.md) covers private staging, preview reports, and promotion rules. No Phase 2A archive records are stored in or imported into this repository.
+
 ## Preserved objectives
 
 - Organize organizations, properties, and equipment; properties may have multiple assets/controllers.
@@ -31,7 +33,7 @@ Private review allows restricted records locally and warns about publication saf
 
 - [`schemas/`](schemas/): Draft 2020-12 schemas for the core data model and duplicate review groups.
 - [`data/examples/`](data/examples/): synthetic, public-only example records.
-- [`data/approved/`](data/approved/): reserved for approved records safe for this public repository; no customer data.
+- [`data/approved/`](data/approved/): publication-approved `PUBLIC` records organized by entity type; no customer data.
 - [`imports/templates/`](imports/templates/): CSV templates usable in spreadsheet software.
 - [`imports/validators/`](imports/validators/): local report-only import validation.
 - [`docs/architecture.md`](docs/architecture.md): boundaries and versioning.
@@ -39,6 +41,7 @@ Private review allows restricted records locally and warns about publication saf
 - [`docs/archive-mapping.md`](docs/archive-mapping.md): archive limitations and provisional mapping.
 - [`docs/source-policy.md`](docs/source-policy.md): evidence and approval rules.
 - [`docs/import-workflow.md`](docs/import-workflow.md): manual preparation and review.
+- [`docs/historical-import.md`](docs/historical-import.md): private staging and promotion of historical records.
 - [`docs/future-integrations.md`](docs/future-integrations.md): integration considerations.
 
 ## Security

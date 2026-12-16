@@ -8,10 +8,10 @@ The Technician Portal, property portals, and other future consumers may read app
 
 ## Data flow
 
-1. Prepare JSON or CSV metadata records locally using the documented schemas and templates. This phase does not ingest spreadsheet workbooks, documents, images, or GIS data binaries directly.
+1. Prepare JSON or CSV metadata records locally using the documented schemas and templates. Restricted historical packages stay in a [private staging folder](historical-import.md) outside this repository. This phase does not ingest spreadsheet workbooks, documents, images, or GIS data binaries directly.
 2. Run the validator to produce schema, relationship, missing-information, duplicate-review, and sensitive-content screening findings.
 3. Have a person review the report, resolve issues, and approve changes.
-4. Only then manually place approved, public-safe records into the appropriate data location.
+4. Only then manually place approved, public-safe records into `data/approved/<entity-type>/` through a reviewed pull request.
 
 The validator never accepts, publishes, merges, overwrites, or deletes records. `data/examples/` contains synthetic examples only. `data/approved/` is reserved for records explicitly approved for inclusion; keep customer data outside this public repository.
 
@@ -19,7 +19,7 @@ The validator never accepts, publishes, merges, overwrites, or deletes records. 
 
 - `schemas/`: versioned Draft 2020-12 contracts for the data entities.
 - `data/examples/`: fictional records that exercise the model.
-- `data/approved/`: reserved location; no real customer data belongs in this public repository.
+- `data/approved/`: publication-approved `PUBLIC` records organized by entity type; no real customer data belongs in this public repository.
 - `imports/templates/`: CSV templates that can be opened in spreadsheet software.
 - `imports/validators/`: local, report-only import preparation command.
 - `src/library/`: validation and relationship-integrity logic.

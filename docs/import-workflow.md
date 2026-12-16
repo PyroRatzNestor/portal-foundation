@@ -11,7 +11,7 @@ The input filename should start with the entity name when JSON does not declare 
 
 ## Prepare and review
 
-1. Copy the relevant template to a local working folder outside the public repository if its contents are customer-restricted.
+1. Copy the relevant template to a local working folder outside the public repository if its contents are customer-restricted. For historical archive packages, follow [the private staging workflow](historical-import.md).
 2. Use stable IDs and fill only facts present in the sources. Leave unknown fields blank.
 3. Check source URLs and file locations for private sharing tokens before preparing a public example. Never put passwords or access tokens into records.
 4. Run the report-only validator:

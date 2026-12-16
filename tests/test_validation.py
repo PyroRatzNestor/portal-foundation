@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,9 @@ from jsonschema import Draft202012Validator
 from src.library.validator import (
     SCHEMA_FILES,
     SCHEMA_DIR,
+    _entity_from_file,
     _load_csv,
+    _load_json,
     _validator_for,
     validate_paths,
 )
@@ -756,6 +759,101 @@ class PublicExportSecurityTests(unittest.TestCase):
         self.assertIn('"publicExportEligible": false', result.stdout)
         for output in (result.stdout, result.stderr, saved):
             self.assertNotIn(secret, output)
+
+
+def _approved_data_problems(root: Path) -> list[str]:
+    """List approved-data files that are misplaced or ineligible for public export."""
+    problems: list[str] = []
+    data_files: list[Path] = []
+    for path in sorted(item for item in root.rglob("*") if item.is_file()):
+        relative = path.relative_to(root).as_posix()
+        if relative in {".gitkeep", "README.md"}:
+            continue
+        folder = path.parent.name if path.parent.parent == root else None
+        if path.suffix.lower() not in {".json", ".csv"} or folder not in SCHEMA_FILES:
+            problems.append(f"{relative}: use JSON or CSV in data/approved/<entity-type>/")
+            continue
+        entity_type = _entity_from_file(path)
+        if path.suffix.lower() == ".json":
+            entity_type = _load_json(path, entity_type)[0]
+        if entity_type != folder:
+            problems.append(f"{relative}: entity type does not match folder {folder!r}")
+        data_files.append(path)
+    report = validate_paths(data_files, validation_mode="public-export")
+    if not report["publicExportEligible"]:
+        problems.extend(f"{issue['path']}: {issue['message']}" for issue in report["issues"])
+    return problems
+
+
+class ApprovedDataAndStagingTests(unittest.TestCase):
+    def test_committed_approved_data_is_placed_and_eligible_for_public_export(self):
+        self.assertEqual(_approved_data_problems(ROOT / "data/approved"), [])
+
+    def test_approved_data_check_rejects_misplaced_restricted_or_unapproved_records(self):
+        approved = {
+            "id": "approved-maker",
+            "name": "Fictional Maker",
+            "accessClassification": "PUBLIC",
+            "publicationApprovalStatus": "APPROVED",
+        }
+        unapproved = {key: value for key, value in approved.items() if key != "publicationApprovalStatus"}
+        envelope = {"formatVersion": "1.0", "entityType": "manufacturer", "records": [approved]}
+        cases = {
+            "entity-prefixed file": ("manufacturer/manufacturer-fictional.json", approved, False),
+            "envelope": ("manufacturer/fictional.json", envelope, False),
+            "restricted": ("manufacturer/manufacturer-fictional.json",
+                           {**approved, "accessClassification": "CUSTOMER_RESTRICTED"}, True),
+            "unapproved": ("manufacturer/manufacturer-fictional.json", unapproved, True),
+            "wrong folder": ("equipment/manufacturer-fictional.json", approved, True),
+            "outside entity folder": ("manufacturer-fictional.json", approved, True),
+            "unsupported file": ("manufacturer/notes.txt", approved, True),
+        }
+        for name, (relative, payload, rejected) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                self.assertEqual(bool(_approved_data_problems(Path(temporary))), rejected)
+
+    def test_private_staging_and_archive_files_are_git_ignored(self):
+        git = shutil.which("git")
+        if git is None or subprocess.run(
+            [git, "-C", str(ROOT), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, check=False,
+        ).returncode:
+            self.skipTest("requires a Git work tree")
+
+        def check_ignore(path: str) -> int:
+            return subprocess.run(
+                [git, "-C", str(ROOT), "check-ignore", "-q", "--no-index", path], check=False,
+            ).returncode
+
+        for path in (
+            "private-staging/working/project-phase-2a.json",
+            "staging/original/archive.csv",
+            "private/notes.txt",
+            "reports/preview.json",
+            "data/approved/project/project-history.private.json",
+            "preview.report.json",
+            "archive-inventory.xlsx",
+            "docs/manufacturer-manual.pdf",
+            ".env",
+        ):
+            with self.subTest(ignored=path):
+                self.assertEqual(check_ignore(path), 0)
+        for path in (
+            "data/approved/manufacturer/manufacturer-example.json",
+            "data/examples/project.json",
+            "imports/templates/project.csv",
+            "docs/historical-import.md",
+        ):
+            with self.subTest(not_ignored=path):
+                self.assertEqual(check_ignore(path), 1)
+        tracked_but_ignored = subprocess.run(
+            [git, "-C", str(ROOT), "ls-files", "-ci", "--exclude-standard"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertEqual(tracked_but_ignored, "")
 
 
 if __name__ == "__main__":

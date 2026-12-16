@@ -4,6 +4,8 @@
 
 The OneDrive archive workbook and supporting documents were not supplied to this repository task. Nothing in this repository claims that they were read, imported, or synchronized. Do not create records from the inventory figures or relationship examples alone.
 
+Phase 2A is reported to have produced a private staging package of 174 historical records with restricted project metadata. It is stored in OneDrive and has not been supplied to, read by, or committed to this repository. See [the historical import workflow](historical-import.md).
+
 The archive's reported inventory figures are historical snapshot counts, not live application totals:
 
 | Inventory item | Historical count |
