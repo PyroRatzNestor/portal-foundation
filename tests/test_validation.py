@@ -1,6 +1,9 @@
+import base64
 import csv
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +15,9 @@ from jsonschema import Draft202012Validator
 from src.library.validator import (
     SCHEMA_FILES,
     SCHEMA_DIR,
+    _entity_from_file,
     _load_csv,
+    _load_json,
     _validator_for,
     validate_paths,
 )
@@ -142,6 +147,40 @@ class ImportValidationTests(unittest.TestCase):
             report = validate_paths([path])
             self.assertTrue(any("expected JSON-encoded" in issue["message"]
                                 for issue in report["issues"]))
+
+    def test_extraction_verbatim_fields_match_between_csv_and_json(self):
+        record = {
+            "id": "CHAT-001",
+            "sourceConversationCount": None,
+            "sourceConversationCountText": "Notebook (multiple chats)",
+            "verificationStatus": {
+                "sourceClassification": "VERIFIED_SOURCE",
+                "sourceClassificationLabel": "VERIFIED SOURCE",
+                "sourceInspectionStatus": "CONTENT_INSPECTED",
+                "technicalApprovalStatus": "NOT_REVIEWED",
+            },
+            "verificationStatusText": "VERIFIED SOURCE (located and text inspected)",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            csv_path = root / "extraction.csv"
+            json_path = root / "extraction.json"
+            with csv_path.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, fieldnames=list(record))
+                writer.writeheader()
+                writer.writerow({
+                    **record,
+                    "sourceConversationCount": "null",
+                    "verificationStatus": json.dumps(record["verificationStatus"]),
+                })
+            json_path.write_text(json.dumps(record), encoding="utf-8")
+
+            self.assertEqual(_load_csv(csv_path, "extraction"), [record])
+            self.assertEqual(_load_json(json_path, "extraction")[1], [record])
+            self.assertEqual(
+                validate_paths([csv_path])["summary"]["errors"],
+                validate_paths([json_path])["summary"]["errors"],
+            )
 
     def test_csv_primitive_and_collection_types_are_decoded(self):
         from src.library.validator import _parse_csv_value
@@ -329,6 +368,107 @@ class ImportValidationTests(unittest.TestCase):
                 for item in report["issues"]
             ))
 
+    def test_filename_shaped_ids_are_rejected_without_rejecting_dotted_stable_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "Extraction_001_GT.docx", "exactFilename": "different.docx"},
+                {"id": "sample-record.v1"},
+                {"id": "sample-record.2026"},
+            ]
+            path.write_text(json.dumps(records), encoding="utf-8")
+
+            report = validate_paths([path])
+            filename_errors = [
+                issue for issue in report["issues"]
+                if "filename must not be used" in issue["message"]
+            ]
+            self.assertEqual(len(filename_errors), 1)
+            self.assertEqual(filename_errors[0]["recordId"], "Extraction_001_GT.docx")
+
+    def test_extraction_numbering_conflicts_warn_without_renumbering_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "CHAT-059", "collection": "CHAT", "extractionNumber": "059"},
+                {"id": "COW-005", "collection": "COWORK", "extractionNumber": "005"},
+                {"id": "CHAT-077", "collection": "COWORK", "extractionNumber": "001"},
+            ]
+            original = json.dumps(records)
+            path.write_text(original, encoding="utf-8")
+
+            report = validate_paths([path])
+            self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+            warnings = [
+                issue for issue in report["issues"]
+                if "Chat/CoWork numbering disagrees" in issue["message"]
+            ]
+            self.assertEqual([issue["recordId"] for issue in warnings], ["CHAT-077"])
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_derived_extraction_navigation_does_not_rewrite_source_relationships(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "sample-chat-001", "relatedExtractionIds": ["sample-cow-001", "sample-cow-002"]},
+                {"id": "sample-cow-001", "relatedExtractionIds": []},
+                {"id": "sample-cow-002", "relatedExtractionIds": ["sample-chat-001"]},
+            ]
+            original = json.dumps(records)
+            path.write_text(original, encoding="utf-8")
+
+            report = validate_paths([path])
+            navigation = report["derivedNavigation"]
+            self.assertEqual(navigation["basis"], "DERIVED_NAVIGATION")
+            self.assertEqual(navigation["relatedExtractionIds"]["sourceRecordedLinks"], 3)
+            self.assertEqual(
+                navigation["relatedExtractionIds"]["oneWayLinks"],
+                [{"sourceExtractionId": "sample-chat-001", "targetExtractionId": "sample-cow-001"}],
+            )
+            self.assertEqual(
+                navigation["relatedExtractionIds"]["inbound"],
+                [
+                    {"extractionId": "sample-chat-001", "inboundFromIds": ["sample-cow-002"]},
+                    {"extractionId": "sample-cow-001", "inboundFromIds": ["sample-chat-001"]},
+                    {"extractionId": "sample-cow-002", "inboundFromIds": ["sample-chat-001"]},
+                ],
+            )
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), records)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_extraction_verbatim_fields_preserve_labels_without_approving(self):
+        status = {
+            "sourceClassification": "VERIFIED_SOURCE",
+            "sourceClassificationLabel": "VERIFIED SOURCE",
+            "sourceInspectionStatus": "CONTENT_INSPECTED",
+            "technicalApprovalStatus": "NOT_REVIEWED",
+        }
+        record = {
+            "id": "CHAT-001",
+            "collection": "CHAT",
+            "extractionNumber": "001",
+            "sourceConversationCount": None,
+            "sourceConversationCountText": "Notebook #1 (multiple chats)",
+            "verificationStatus": status,
+            "verificationStatusText": "VERIFIED SOURCE (located and text inspected); DUPLICATE REVIEW",
+            "accessClassification": "PUBLIC",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            report = validate_paths([path], validation_mode="public-export")
+
+        self.assertEqual(report["summary"]["errors"], 1)
+        self.assertFalse(report["publicExportEligible"])
+        self.assertTrue(any("publication approval is required" in issue["message"] for issue in report["issues"]))
+        self.assertIsNone(record["sourceConversationCount"])
+        self.assertEqual(record["sourceConversationCountText"], "Notebook #1 (multiple chats)")
+        self.assertEqual(record["verificationStatus"]["technicalApprovalStatus"], "NOT_REVIEWED")
+        self.assertEqual(
+            record["verificationStatusText"],
+            "VERIFIED SOURCE (located and text inspected); DUPLICATE REVIEW",
+        )
+
     def test_cli_rejects_reports_over_inputs_references_and_file_aliases(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -423,6 +563,24 @@ class PublicExportSecurityTests(unittest.TestCase):
         self.assertTrue(all(item["severity"] == "error" for item in matches))
         self.assertFalse(report["publicExportEligible"])
         self._assert_not_exposed(report, *sensitive_values)
+
+    def test_derived_navigation_withholds_sensitive_extraction_ids(self):
+        secret_id = _fictional("sk_", "live_", "synthetic0001")
+        report = self._validate("extraction.json", [
+            {"id": secret_id, "relatedExtractionIds": ["sample-cow-001"]},
+            {"id": "sample-cow-001", "relatedExtractionIds": []},
+        ])
+
+        navigation = report["derivedNavigation"]["relatedExtractionIds"]
+        self.assertEqual(
+            navigation["oneWayLinks"],
+            [{"sourceExtractionId": "[WITHHELD]", "targetExtractionId": "sample-cow-001"}],
+        )
+        self.assertEqual(
+            navigation["inbound"],
+            [{"extractionId": "sample-cow-001", "inboundFromIds": ["[WITHHELD]"]}],
+        )
+        self._assert_not_exposed(report, secret_id)
 
     def test_public_export_blocks_private_onedrive_references_in_every_field_shape(self):
         share = "https://1drv.ms/f/s!FictionalShareId000"
@@ -756,6 +914,185 @@ class PublicExportSecurityTests(unittest.TestCase):
         self.assertIn('"publicExportEligible": false', result.stdout)
         for output in (result.stdout, result.stderr, saved):
             self.assertNotIn(secret, output)
+
+
+def _approved_data_problems(root: Path) -> list[str]:
+    """List approved-data files that are misplaced or ineligible for public export."""
+    problems: list[str] = []
+    data_files: list[Path] = []
+    for path in sorted(item for item in root.rglob("*") if item.is_file()):
+        relative = path.relative_to(root).as_posix()
+        if relative in {".gitkeep", "README.md"}:
+            continue
+        folder = path.parent.name if path.parent.parent == root else None
+        if path.suffix.lower() not in {".json", ".csv"} or folder not in SCHEMA_FILES:
+            problems.append(f"{relative}: use JSON or CSV in data/approved/<entity-type>/")
+            continue
+        entity_type = _entity_from_file(path)
+        if path.suffix.lower() == ".json":
+            entity_type = _load_json(path, entity_type)[0]
+        if entity_type != folder:
+            problems.append(f"{relative}: entity type does not match folder {folder!r}")
+        data_files.append(path)
+    report = validate_paths(data_files, validation_mode="public-export")
+    if not report["publicExportEligible"]:
+        problems.extend(f"{issue['path']}: {issue['message']}" for issue in report["issues"])
+    return problems
+
+
+class ApprovedDataAndStagingTests(unittest.TestCase):
+    def test_committed_approved_data_is_placed_and_eligible_for_public_export(self):
+        self.assertEqual(_approved_data_problems(ROOT / "data/approved"), [])
+
+    def test_approved_data_check_rejects_misplaced_restricted_or_unapproved_records(self):
+        approved = {
+            "id": "approved-maker",
+            "name": "Fictional Maker",
+            "accessClassification": "PUBLIC",
+            "publicationApprovalStatus": "APPROVED",
+        }
+        unapproved = {key: value for key, value in approved.items() if key != "publicationApprovalStatus"}
+        envelope = {"formatVersion": "1.0", "entityType": "manufacturer", "records": [approved]}
+        cases = {
+            "entity-prefixed file": ("manufacturer/manufacturer-fictional.json", approved, False),
+            "envelope": ("manufacturer/fictional.json", envelope, False),
+            "restricted": ("manufacturer/manufacturer-fictional.json",
+                           {**approved, "accessClassification": "CUSTOMER_RESTRICTED"}, True),
+            "unapproved": ("manufacturer/manufacturer-fictional.json", unapproved, True),
+            "wrong folder": ("equipment/manufacturer-fictional.json", approved, True),
+            "outside entity folder": ("manufacturer-fictional.json", approved, True),
+            "unsupported file": ("manufacturer/notes.txt", approved, True),
+        }
+        for name, (relative, payload, rejected) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                self.assertEqual(bool(_approved_data_problems(Path(temporary))), rejected)
+
+    def test_private_staging_and_archive_files_are_git_ignored(self):
+        git = shutil.which("git")
+        if git is None or subprocess.run(
+            [git, "-C", str(ROOT), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, check=False,
+        ).returncode:
+            self.skipTest("requires a Git work tree")
+
+        def check_ignore(path: str) -> int:
+            return subprocess.run(
+                [git, "-C", str(ROOT), "check-ignore", "-q", "--no-index", path], check=False,
+            ).returncode
+
+        for path in (
+            "private-staging/working/project-phase-2a.json",
+            "staging/original/archive.csv",
+            "imports/staging/working/project.csv",
+            "data/crosswalk/project-names.csv",
+            "imports/reports/preview-001.json",
+            "private/notes.txt",
+            "reports/preview.json",
+            "data/approved/project/project-history.private.json",
+            "preview.report.json",
+            "archive-inventory.xlsx",
+            "docs/manufacturer-manual.pdf",
+            ".env",
+        ):
+            with self.subTest(ignored=path):
+                self.assertEqual(check_ignore(path), 0)
+        for path in (
+            "data/approved/manufacturer/manufacturer-example.json",
+            "data/examples/project.json",
+            "imports/templates/project.csv",
+            "docs/historical-import.md",
+        ):
+            with self.subTest(not_ignored=path):
+                self.assertEqual(check_ignore(path), 1)
+        tracked_but_ignored = subprocess.run(
+            [git, "-C", str(ROOT), "ls-files", "-ci", "--exclude-per-directory=.gitignore"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertEqual(tracked_but_ignored, "")
+
+    def test_historical_import_instructions_document_safe_resume(self):
+        instructions = (ROOT / "docs/historical-import.md").read_text(encoding="utf-8")
+        for required in (
+            "Resume an interrupted session",
+            "Get-OriginalManifest",
+            "Assert-OriginalUnchanged",
+            "Get-NextReportPath",
+            "Get-PreviewInputs",
+            "NoClobber",
+            "original-sha256.csv.partial",
+            "Never delete, rename or edit an earlier report",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, instructions)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "requires Windows PowerShell")
+    def test_documented_resume_detects_changed_reference_folders(self):
+        blocks = _documented_powershell_blocks()
+        setup = re.sub(
+            r"^\$staging = .*$",
+            lambda _: "$staging = $env:PF_SYNTHETIC_STAGING",
+            blocks["Session setup"],
+            count=1,
+            flags=re.MULTILINE,
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            staging = Path(temporary)
+
+            def write(folder: str, record: dict) -> None:
+                path = staging / folder / "extraction.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(record), encoding="utf-8")
+
+            candidate = {
+                "id": "sample-chat-001",
+                "relatedExtractionIds": ["sample-cow-001"],
+                "accessClassification": "PUBLIC",
+            }
+            write("original", candidate)
+            write("working", candidate)
+            write("references", {"id": "sample-cow-001", "accessClassification": "PUBLIC"})
+            env = {
+                **os.environ,
+                "PF_SYNTHETIC_STAGING": str(staging),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")]),
+            }
+
+            def run(*steps: str) -> str:
+                script = "\n".join([setup, '$references = @("$staging\\references")', *(blocks[step] for step in steps)])
+                result = subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                     base64.b64encode(script.encode("utf-16-le")).decode("ascii")],
+                    cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout
+
+            run("Baseline", "Preview")
+            report = staging / "reports" / "preview-001.json"
+            preview = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(preview["summary"]["errors"], 0, preview["issues"])
+            recorded = report.read_bytes()
+            self.assertIn("inputs match preview-001", run("Resume check"))
+
+            write("references", {"id": "sample-cow-002", "accessClassification": "PUBLIC"})
+            self.assertIn("references, schemas or validator changed since preview-001", run("Resume check"))
+            self.assertEqual(report.read_bytes(), recorded)
+
+
+def _documented_powershell_blocks() -> dict[str, str]:
+    """Return the historical-import PowerShell blocks keyed by their leading comment label."""
+    text = (ROOT / "docs/historical-import.md").read_text(encoding="utf-8")
+    blocks: dict[str, str] = {}
+    for indent, body in re.findall(r"^( *)```powershell\n(.*?)^\1```", text, re.MULTILINE | re.DOTALL):
+        code = "\n".join(line[len(indent):] for line in body.splitlines())
+        label = re.match(r"# ([^:]+):", code)
+        if label:
+            blocks[label.group(1)] = code
+    return blocks
 
 
 if __name__ == "__main__":

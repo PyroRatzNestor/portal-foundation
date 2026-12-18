@@ -16,7 +16,7 @@ The normalized classification codes map to these original labels:
 | `SOURCE_ARTIFACT_MISSING` | SOURCE ARTIFACT MISSING |
 | `FUTURE_PROJECT` | FUTURE PROJECT |
 
-Store both the normalized value and original label. Do not collapse different classifications into a generic verified/unverified state.
+Store the normalized value and canonical source-classification label in `verificationStatus`. When extraction-source wording includes a qualifier or an additional review label, retain its full original text separately in `verificationStatusText`. Do not collapse different classifications into a generic verified/unverified state or mistake a preserved label for technical approval.
 
 ## Inspection is not approval
 

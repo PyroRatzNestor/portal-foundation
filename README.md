@@ -2,7 +2,9 @@
 
 A reusable, independent data foundation for future technical, property, and organization-specific portals. It organizes source evidence, projects, equipment, findings, verification work, organizations, properties, and assets using stable identifiers and documented relationships.
 
-**Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The historical OneDrive archive has not been supplied, read, imported, or synchronized.
+**Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The OneDrive Master Archive has not been imported or synchronized.
+
+**Phase 2 status:** In development. [The historical import workflow](docs/historical-import.md) covers private staging, resumable previews, and promotion rules. The Phase 2A private staging package was reviewed outside this repository; a 24-extraction pilot was validated privately. No historical records are stored in this repository or have been promoted.
 
 ## Preserved objectives
 
@@ -31,7 +33,7 @@ Private review allows restricted records locally and warns about publication saf
 
 - [`schemas/`](schemas/): Draft 2020-12 schemas for the core data model and duplicate review groups.
 - [`data/examples/`](data/examples/): synthetic, public-only example records.
-- [`data/approved/`](data/approved/): reserved for approved records safe for this public repository; no customer data.
+- [`data/approved/`](data/approved/): reserved for publication-approved `PUBLIC` synthetic records organized by entity type; no customer data.
 - [`imports/templates/`](imports/templates/): CSV templates usable in spreadsheet software.
 - [`imports/validators/`](imports/validators/): local report-only import validation.
 - [`docs/architecture.md`](docs/architecture.md): boundaries and versioning.
@@ -39,6 +41,7 @@ Private review allows restricted records locally and warns about publication saf
 - [`docs/archive-mapping.md`](docs/archive-mapping.md): archive limitations and provisional mapping.
 - [`docs/source-policy.md`](docs/source-policy.md): evidence and approval rules.
 - [`docs/import-workflow.md`](docs/import-workflow.md): manual preparation and review.
+- [`docs/historical-import.md`](docs/historical-import.md): private staging and promotion of historical records.
 - [`docs/future-integrations.md`](docs/future-integrations.md): integration considerations.
 
 ## Security

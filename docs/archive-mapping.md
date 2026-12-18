@@ -2,7 +2,9 @@
 
 ## Import boundary
 
-The OneDrive archive workbook and supporting documents were not supplied to this repository task. Nothing in this repository claims that they were read, imported, or synchronized. Do not create records from the inventory figures or relationship examples alone.
+The OneDrive Master Archive has not been supplied, imported, or synchronized. The Phase 2A private staging package and its mapping/readiness deliverables were supplied separately and reviewed under authorization. Its 24 extraction records have been validated in a private pilot; the remaining records have not been imported or promoted. No historical records are in this repository. Do not create records from inventory figures or relationship examples alone.
+
+Phase 2A is reported to have produced a private staging package of 174 historical records with restricted project metadata. Its original remains in OneDrive; a copy was supplied separately for the authorized private pilot. The reported total is historical context, not a verified inventory. See [the historical import workflow](historical-import.md).
 
 The archive's reported inventory figures are historical snapshot counts, not live application totals:
 

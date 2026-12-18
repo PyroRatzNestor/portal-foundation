@@ -105,6 +105,22 @@ CLASSIFICATION_LABELS = {
     "FUTURE_PROJECT": "FUTURE PROJECT",
 }
 
+# An ID ending in one of these extensions is a filename. Other periods, such as version numbers, stay valid.
+FILENAME_ID_EXTENSIONS = frozenset({
+    "doc", "docx", "docm", "dot", "dotx", "odt", "rtf", "txt", "md", "pdf",
+    "xls", "xlsx", "xlsm", "xlsb", "ods", "csv", "tsv", "ppt", "pptx", "odp",
+    "json", "xml", "yaml", "yml", "html", "htm", "msg", "eml",
+    "zip", "7z", "rar", "gz", "tar",
+    "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "heic", "webp",
+    "mp3", "mp4", "mov", "wav", "avi", "dwg", "dxf", "kml", "kmz", "shp",
+})
+_FILENAME_ID_PATTERN = re.compile(
+    r"\.(?:" + "|".join(sorted(FILENAME_ID_EXTENSIONS)) + r")$",
+    re.IGNORECASE,
+)
+_HISTORICAL_EXTRACTION_ID = re.compile(r"(CHAT|COW)-([0-9]{3,})")
+_EXTRACTION_ID_COLLECTIONS = {"CHAT": "CHAT", "COW": "COWORK"}
+
 # Schema rules whose messages list property names only, never the instance values.
 _NAME_ONLY_VALIDATORS = {"required", "additionalProperties", "unevaluatedProperties", "dependentRequired"}
 
@@ -376,13 +392,23 @@ def validate_paths(
             else:
                 ids_global[record_id] = entry
             ids_by_type[entity_type].add(record_id)
-            if entity_type == "source-document" and record_id == record.get("exactFilename"):
+            if _is_filename_id(record_id, record.get("exactFilename")):
                 issues.append(_issue(
                     "error",
                     f"{path}$.id",
                     record_id,
-                    "A filename must not be used as the stable record ID.",
+                    "A filename must not be used as the stable record ID; keep filenames in exactFilename.",
                 ))
+            if entity_type == "extraction":
+                conflicts = _extraction_numbering_conflicts(record_id, record)
+                if conflicts:
+                    issues.append(_issue(
+                        "warning",
+                        f"{path}$.id",
+                        record_id,
+                        f"The ID's Chat/CoWork numbering disagrees with {' and '.join(conflicts)}. "
+                        "Confirm against the source; never renumber or merge Chat and CoWork sequences.",
+                    ))
         status = record.get("verificationStatus")
         if isinstance(status, dict):
             code = status.get("sourceClassification")
@@ -533,7 +559,8 @@ def validate_paths(
                 ))
 
     duplicate_candidates = _find_duplicate_candidates(records, issues)
-    _withhold_from_report(issues, duplicate_candidates, withheld)
+    navigation = _derived_extraction_navigation(records, ids_by_type["extraction"])
+    _withhold_from_report(issues, duplicate_candidates, withheld, navigation)
     counts: dict[str, int] = defaultdict(int)
     for entry in records:
         if not entry["isReference"]:
@@ -541,7 +568,7 @@ def validate_paths(
     error_count = sum(item["severity"] == "error" for item in issues)
     blocking_findings = sum(item["blocksPublicExport"] for item in security_findings)
     return {
-        "reportVersion": "1.0",
+        "reportVersion": "1.1",
         "accepted": False,
         "validationMode": validation_mode,
         "publicExportEligible": (
@@ -562,6 +589,14 @@ def validate_paths(
         "issues": issues,
         "duplicateCandidates": duplicate_candidates,
         "securityFindings": security_findings,
+        "derivedNavigation": {
+            "basis": "DERIVED_NAVIGATION",
+            "note": (
+                "Computed from source-recorded links for navigation only. Derived entries are not "
+                "historical claims; never write them back to records or create relationship records from them."
+            ),
+            "relatedExtractionIds": navigation,
+        },
         "notes": [
             "This is a review report only. No records were accepted, published, changed, or deleted.",
             "Historical archive totals and identities are not inferred from this import.",
@@ -569,6 +604,65 @@ def validate_paths(
             "confidential information. Flagged values are withheld from this report.",
             "publicExportEligible does not mean human security review has been completed; a human reviewer "
             "must still approve every public release.",
+        ],
+    }
+
+
+def _is_filename_id(record_id: str, exact_filename: Any) -> bool:
+    if isinstance(exact_filename, str) and record_id.casefold() == exact_filename.casefold():
+        return True
+    return bool(_FILENAME_ID_PATTERN.search(record_id))
+
+
+def _extraction_numbering_conflicts(record_id: str, record: dict[str, Any]) -> list[str]:
+    """Name fields that contradict a CHAT-### or COW-### ID; unknown (null) values do not conflict."""
+    match = _HISTORICAL_EXTRACTION_ID.fullmatch(record_id)
+    if not match:
+        return []
+    prefix, number = match.groups()
+    conflicts: list[str] = []
+    collection = record.get("collection")
+    if collection is not None and collection != _EXTRACTION_ID_COLLECTIONS[prefix]:
+        conflicts.append("collection")
+    extraction_number = record.get("extractionNumber")
+    if extraction_number is not None and extraction_number != number:
+        conflicts.append("extractionNumber")
+    return conflicts
+
+
+def _derived_extraction_navigation(
+    records: list[dict[str, Any]],
+    extraction_ids: set[str],
+) -> dict[str, Any]:
+    """Derive inbound and one-way views of input relatedExtractionIds without changing any record."""
+    recorded: dict[str, set[str]] = defaultdict(set)
+    input_links: set[tuple[str, str]] = set()
+    for entry in records:
+        record = entry["record"]
+        source_id = record.get("id")
+        links = record.get("relatedExtractionIds")
+        if entry["entityType"] != "extraction" or not isinstance(source_id, str) or not isinstance(links, list):
+            continue
+        for target_id in links:
+            if isinstance(target_id, str):
+                recorded[source_id].add(target_id)
+                if not entry["isReference"]:
+                    input_links.add((source_id, target_id))
+    inbound: dict[str, list[str]] = defaultdict(list)
+    for source_id, target_id in sorted(input_links):
+        inbound[target_id].append(source_id)
+    return {
+        "sourceRecordedLinks": len(input_links),
+        "inbound": [
+            {"extractionId": target_id, "inboundFromIds": source_ids}
+            for target_id, source_ids in sorted(inbound.items())
+        ],
+        "oneWayLinks": [
+            {"sourceExtractionId": source_id, "targetExtractionId": target_id}
+            for source_id, target_id in sorted(input_links)
+            if source_id != target_id
+            and target_id in extraction_ids
+            and source_id not in recorded.get(target_id, set())
         ],
     }
 
@@ -615,6 +709,7 @@ def _withhold_from_report(
     issues: list[dict[str, Any]],
     duplicate_candidates: list[dict[str, Any]],
     withheld: set[str],
+    navigation: dict[str, Any] | None = None,
 ) -> None:
     """Replace any flagged value that would otherwise be echoed in report text or identifiers."""
     if not withheld:
@@ -646,6 +741,18 @@ def _withhold_from_report(
             "[WITHHELD]" if document_id in withheld else document_id
             for document_id in candidate["documentIds"]
         ]
+    if navigation:
+        for item in navigation["inbound"]:
+            if item["extractionId"] in withheld:
+                item["extractionId"] = "[WITHHELD]"
+            item["inboundFromIds"] = [
+                "[WITHHELD]" if source_id in withheld else source_id
+                for source_id in item["inboundFromIds"]
+            ]
+        for link in navigation["oneWayLinks"]:
+            for field in ("sourceExtractionId", "targetExtractionId"):
+                if link[field] in withheld:
+                    link[field] = "[WITHHELD]"
 
 
 def _find_duplicate_candidates(
