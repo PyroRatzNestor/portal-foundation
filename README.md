@@ -2,9 +2,9 @@
 
 A reusable, independent data foundation for future technical, property, and organization-specific portals. It organizes source evidence, projects, equipment, findings, verification work, organizations, properties, and assets using stable identifiers and documented relationships.
 
-**Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The historical OneDrive archive has not been supplied, read, imported, or synchronized.
+**Phase 1 status:** Static JSON schemas, synthetic examples, spreadsheet-compatible CSV templates, and a local manual import validator. The OneDrive Master Archive has not been imported or synchronized.
 
-**Phase 2 status:** In development. [The historical import workflow](docs/historical-import.md) covers private staging, preview reports, and promotion rules. No Phase 2A archive records are stored in or imported into this repository.
+**Phase 2 status:** In development. [The historical import workflow](docs/historical-import.md) covers private staging, resumable previews, and promotion rules. The Phase 2A private staging package was reviewed outside this repository; a 24-extraction pilot was validated privately. No historical records are stored in this repository or have been promoted.
 
 ## Preserved objectives
 

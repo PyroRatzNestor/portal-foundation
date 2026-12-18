@@ -8,7 +8,8 @@
     "summary": "Fictional example record demonstrating a preserved extraction number.",
     "primaryCategory": "controls",
     "secondaryCategories": ["synthetic-example"],
-    "sourceConversationCount": 1,
+    "sourceConversationCount": null,
+    "sourceConversationCountText": "Synthetic source wording: multiple conversations",
     "sourceLocation": "synthetic example",
     "sourceReference": "synthetic:chat-001",
     "verificationStatus": {
@@ -17,6 +18,7 @@
       "sourceInspectionStatus": "NOT_INSPECTED",
       "technicalApprovalStatus": "NOT_APPLICABLE"
     },
+    "verificationStatusText": "Future project (synthetic source wording)",
     "relatedExtractionIds": ["sample-cow-001"],
     "accessClassification": "PUBLIC"
   },

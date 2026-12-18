@@ -15,9 +15,19 @@
     "primaryCategory": { "type": ["string", "null"] },
     "secondaryCategories": { "type": ["array", "null"], "items": { "type": "string" } },
     "sourceConversationCount": { "type": ["integer", "null"], "minimum": 0 },
+    "sourceConversationCountText": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact source wording when the conversation count is not a plain integer. Never converted into sourceConversationCount."
+    },
     "sourceLocation": { "type": ["string", "null"] },
     "sourceReference": { "type": ["string", "null"] },
     "verificationStatus": { "$ref": "common.schema.json#/$defs/verificationStatus" },
+    "verificationStatusText": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact source verification wording, including qualifiers and additional labels. Never changes verificationStatus or approval."
+    },
     "relatedExtractionIds": {
       "type": ["array", "null"],
       "items": { "$ref": "common.schema.json#/$defs/stableId" },

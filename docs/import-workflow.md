@@ -7,7 +7,9 @@
 - Spreadsheet applications: open or save the CSV templates in Excel or similar software. This phase does not read `.xlsx` workbooks directly.
 - Documents, images, and GIS information are represented by reviewed metadata and references only; this tool does not upload or inspect binary attachments or map data.
 
-The input filename should start with the entity name when JSON does not declare `entityType`. For example, `project-import.json` uses the Project schema. Supported names include `source-document`, `technical-finding`, and `verification`.
+The input filename should start with the entity name when JSON does not declare `entityType`. For example, `project-import.json` uses the Project schema. Supported names include `source-document`, `technical-finding`, and `verification`. A stable ID may contain periods, but must not be a known document, spreadsheet, image, archive, or other file name (such as `manual.pdf`); store that value in `exactFilename`.
+
+For extractions, preserve source wording that is not represented by normalized fields in `sourceConversationCountText` and `verificationStatusText`. A `CHAT-###` or `COW-###` ID that disagrees with a supplied collection or extraction number is flagged for review, not renumbered.
 
 ## Prepare and review
 
@@ -31,7 +33,7 @@ The input filename should start with the entity name when JSON does not declare 
 
    Save reports outside input and reference directories. `--report` rejects an input or reference file, even through a link. A separate existing report is replaced.
 
-6. Review all schema errors, missing references, missing-information notices, classification-label mismatches, and duplicate candidates. Correct records manually and rerun.
+6. Review all schema errors, missing references, missing-information notices, classification-label mismatches, duplicate candidates, and the `derivedNavigation` section. Derived inbound and one-way extraction links are navigation only; they do not alter source-recorded relationship direction. Correct records manually and rerun.
 7. A person reviews and accepts the records separately. The command never writes accepted records or alters inputs. Do not commit customer material to this public repository.
 
 The command reports each validation issue with its file, record, and field path. Non-PUBLIC records are flagged for secure handling; validation does not make them safe to commit.

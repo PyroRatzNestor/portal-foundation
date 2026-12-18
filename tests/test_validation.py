@@ -146,6 +146,40 @@ class ImportValidationTests(unittest.TestCase):
             self.assertTrue(any("expected JSON-encoded" in issue["message"]
                                 for issue in report["issues"]))
 
+    def test_extraction_verbatim_fields_match_between_csv_and_json(self):
+        record = {
+            "id": "CHAT-001",
+            "sourceConversationCount": None,
+            "sourceConversationCountText": "Notebook (multiple chats)",
+            "verificationStatus": {
+                "sourceClassification": "VERIFIED_SOURCE",
+                "sourceClassificationLabel": "VERIFIED SOURCE",
+                "sourceInspectionStatus": "CONTENT_INSPECTED",
+                "technicalApprovalStatus": "NOT_REVIEWED",
+            },
+            "verificationStatusText": "VERIFIED SOURCE (located and text inspected)",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            csv_path = root / "extraction.csv"
+            json_path = root / "extraction.json"
+            with csv_path.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, fieldnames=list(record))
+                writer.writeheader()
+                writer.writerow({
+                    **record,
+                    "sourceConversationCount": "null",
+                    "verificationStatus": json.dumps(record["verificationStatus"]),
+                })
+            json_path.write_text(json.dumps(record), encoding="utf-8")
+
+            self.assertEqual(_load_csv(csv_path, "extraction"), [record])
+            self.assertEqual(_load_json(json_path, "extraction")[1], [record])
+            self.assertEqual(
+                validate_paths([csv_path])["summary"]["errors"],
+                validate_paths([json_path])["summary"]["errors"],
+            )
+
     def test_csv_primitive_and_collection_types_are_decoded(self):
         from src.library.validator import _parse_csv_value
 
@@ -332,6 +366,107 @@ class ImportValidationTests(unittest.TestCase):
                 for item in report["issues"]
             ))
 
+    def test_filename_shaped_ids_are_rejected_without_rejecting_dotted_stable_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "Extraction_001_GT.docx", "exactFilename": "different.docx"},
+                {"id": "sample-record.v1"},
+                {"id": "sample-record.2026"},
+            ]
+            path.write_text(json.dumps(records), encoding="utf-8")
+
+            report = validate_paths([path])
+            filename_errors = [
+                issue for issue in report["issues"]
+                if "filename must not be used" in issue["message"]
+            ]
+            self.assertEqual(len(filename_errors), 1)
+            self.assertEqual(filename_errors[0]["recordId"], "Extraction_001_GT.docx")
+
+    def test_extraction_numbering_conflicts_warn_without_renumbering_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "CHAT-059", "collection": "CHAT", "extractionNumber": "059"},
+                {"id": "COW-005", "collection": "COWORK", "extractionNumber": "005"},
+                {"id": "CHAT-077", "collection": "COWORK", "extractionNumber": "001"},
+            ]
+            original = json.dumps(records)
+            path.write_text(original, encoding="utf-8")
+
+            report = validate_paths([path])
+            self.assertEqual(report["summary"]["errors"], 0, report["issues"])
+            warnings = [
+                issue for issue in report["issues"]
+                if "Chat/CoWork numbering disagrees" in issue["message"]
+            ]
+            self.assertEqual([issue["recordId"] for issue in warnings], ["CHAT-077"])
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_derived_extraction_navigation_does_not_rewrite_source_relationships(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            records = [
+                {"id": "sample-chat-001", "relatedExtractionIds": ["sample-cow-001", "sample-cow-002"]},
+                {"id": "sample-cow-001", "relatedExtractionIds": []},
+                {"id": "sample-cow-002", "relatedExtractionIds": ["sample-chat-001"]},
+            ]
+            original = json.dumps(records)
+            path.write_text(original, encoding="utf-8")
+
+            report = validate_paths([path])
+            navigation = report["derivedNavigation"]
+            self.assertEqual(navigation["basis"], "DERIVED_NAVIGATION")
+            self.assertEqual(navigation["relatedExtractionIds"]["sourceRecordedLinks"], 3)
+            self.assertEqual(
+                navigation["relatedExtractionIds"]["oneWayLinks"],
+                [{"sourceExtractionId": "sample-chat-001", "targetExtractionId": "sample-cow-001"}],
+            )
+            self.assertEqual(
+                navigation["relatedExtractionIds"]["inbound"],
+                [
+                    {"extractionId": "sample-chat-001", "inboundFromIds": ["sample-cow-002"]},
+                    {"extractionId": "sample-cow-001", "inboundFromIds": ["sample-chat-001"]},
+                    {"extractionId": "sample-cow-002", "inboundFromIds": ["sample-chat-001"]},
+                ],
+            )
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), records)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_extraction_verbatim_fields_preserve_labels_without_approving(self):
+        status = {
+            "sourceClassification": "VERIFIED_SOURCE",
+            "sourceClassificationLabel": "VERIFIED SOURCE",
+            "sourceInspectionStatus": "CONTENT_INSPECTED",
+            "technicalApprovalStatus": "NOT_REVIEWED",
+        }
+        record = {
+            "id": "CHAT-001",
+            "collection": "CHAT",
+            "extractionNumber": "001",
+            "sourceConversationCount": None,
+            "sourceConversationCountText": "Notebook #1 (multiple chats)",
+            "verificationStatus": status,
+            "verificationStatusText": "VERIFIED SOURCE (located and text inspected); DUPLICATE REVIEW",
+            "accessClassification": "PUBLIC",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "extraction.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            report = validate_paths([path], validation_mode="public-export")
+
+        self.assertEqual(report["summary"]["errors"], 1)
+        self.assertFalse(report["publicExportEligible"])
+        self.assertTrue(any("publication approval is required" in issue["message"] for issue in report["issues"]))
+        self.assertIsNone(record["sourceConversationCount"])
+        self.assertEqual(record["sourceConversationCountText"], "Notebook #1 (multiple chats)")
+        self.assertEqual(record["verificationStatus"]["technicalApprovalStatus"], "NOT_REVIEWED")
+        self.assertEqual(
+            record["verificationStatusText"],
+            "VERIFIED SOURCE (located and text inspected); DUPLICATE REVIEW",
+        )
+
     def test_cli_rejects_reports_over_inputs_references_and_file_aliases(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -426,6 +561,24 @@ class PublicExportSecurityTests(unittest.TestCase):
         self.assertTrue(all(item["severity"] == "error" for item in matches))
         self.assertFalse(report["publicExportEligible"])
         self._assert_not_exposed(report, *sensitive_values)
+
+    def test_derived_navigation_withholds_sensitive_extraction_ids(self):
+        secret_id = _fictional("sk_", "live_", "synthetic0001")
+        report = self._validate("extraction.json", [
+            {"id": secret_id, "relatedExtractionIds": ["sample-cow-001"]},
+            {"id": "sample-cow-001", "relatedExtractionIds": []},
+        ])
+
+        navigation = report["derivedNavigation"]["relatedExtractionIds"]
+        self.assertEqual(
+            navigation["oneWayLinks"],
+            [{"sourceExtractionId": "[WITHHELD]", "targetExtractionId": "sample-cow-001"}],
+        )
+        self.assertEqual(
+            navigation["inbound"],
+            [{"extractionId": "sample-cow-001", "inboundFromIds": ["[WITHHELD]"]}],
+        )
+        self._assert_not_exposed(report, secret_id)
 
     def test_public_export_blocks_private_onedrive_references_in_every_field_shape(self):
         share = "https://1drv.ms/f/s!FictionalShareId000"
@@ -857,6 +1010,21 @@ class ApprovedDataAndStagingTests(unittest.TestCase):
             capture_output=True, text=True, check=True,
         ).stdout
         self.assertEqual(tracked_but_ignored, "")
+
+    def test_historical_import_instructions_document_safe_resume(self):
+        instructions = (ROOT / "docs/historical-import.md").read_text(encoding="utf-8")
+        for required in (
+            "Resume an interrupted session",
+            "Get-OriginalManifest",
+            "Assert-OriginalUnchanged",
+            "Get-NextReportPath",
+            "Get-PreviewInputs",
+            "NoClobber",
+            "original-sha256.csv.partial",
+            "Never delete, rename or edit an earlier report",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, instructions)
 
 
 if __name__ == "__main__":
