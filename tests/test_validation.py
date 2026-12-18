@@ -1,6 +1,8 @@
+import base64
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1025,6 +1027,72 @@ class ApprovedDataAndStagingTests(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, instructions)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "requires Windows PowerShell")
+    def test_documented_resume_detects_changed_reference_folders(self):
+        blocks = _documented_powershell_blocks()
+        setup = re.sub(
+            r"^\$staging = .*$",
+            lambda _: "$staging = $env:PF_SYNTHETIC_STAGING",
+            blocks["Session setup"],
+            count=1,
+            flags=re.MULTILINE,
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            staging = Path(temporary)
+
+            def write(folder: str, record: dict) -> None:
+                path = staging / folder / "extraction.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(record), encoding="utf-8")
+
+            candidate = {
+                "id": "sample-chat-001",
+                "relatedExtractionIds": ["sample-cow-001"],
+                "accessClassification": "PUBLIC",
+            }
+            write("original", candidate)
+            write("working", candidate)
+            write("references", {"id": "sample-cow-001", "accessClassification": "PUBLIC"})
+            env = {
+                **os.environ,
+                "PF_SYNTHETIC_STAGING": str(staging),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")]),
+            }
+
+            def run(*steps: str) -> str:
+                script = "\n".join([setup, '$references = @("$staging\\references")', *(blocks[step] for step in steps)])
+                result = subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                     base64.b64encode(script.encode("utf-16-le")).decode("ascii")],
+                    cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout
+
+            run("Baseline", "Preview")
+            report = staging / "reports" / "preview-001.json"
+            preview = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(preview["summary"]["errors"], 0, preview["issues"])
+            recorded = report.read_bytes()
+            self.assertIn("inputs match preview-001", run("Resume check"))
+
+            write("references", {"id": "sample-cow-002", "accessClassification": "PUBLIC"})
+            self.assertIn("references, schemas or validator changed since preview-001", run("Resume check"))
+            self.assertEqual(report.read_bytes(), recorded)
+
+
+def _documented_powershell_blocks() -> dict[str, str]:
+    """Return the historical-import PowerShell blocks keyed by their leading comment label."""
+    text = (ROOT / "docs/historical-import.md").read_text(encoding="utf-8")
+    blocks: dict[str, str] = {}
+    for indent, body in re.findall(r"^( *)```powershell\n(.*?)^\1```", text, re.MULTILINE | re.DOTALL):
+        code = "\n".join(line[len(indent):] for line in body.splitlines())
+        label = re.match(r"# ([^:]+):", code)
+        if label:
+            blocks[label.group(1)] = code
+    return blocks
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ Run these steps in a private Windows PowerShell session from the repository root
    $ErrorActionPreference = 'Stop'
    $staging = 'D:\Private\private-staging\batch-001'  # replace with your external folder
    $working = "$staging\working"  # the working set to preview; see step 7 for corrections
+   $references = @()  # optional authorized reference folders outside $working, such as @("$staging\references")
    $original = (Resolve-Path -LiteralPath "$staging\original").Path
    $manifest = "$staging\manifests\original-sha256.csv"
    function Get-FileManifest([string]$Folder, [string]$Label = '', [string[]]$Extension = @()) {
@@ -82,6 +83,11 @@ Run these steps in a private Windows PowerShell session from the repository root
      $inputs = @(Get-FileManifest $working (Split-Path -Leaf $working) '.json', '.csv')
      if (!$inputs.Count) { throw 'No JSON or CSV files found in the working folder.' }
      $inputs
+     $number = 0
+     foreach ($folder in @($references)) {
+       $number++
+       Get-FileManifest $folder "references\$number" '.json', '.csv'
+     }
      foreach ($folder in 'schemas', 'src', 'imports\validators', 'data\approved') {
        Get-FileManifest $folder "repository\$folder" '.json', '.csv', '.py'
      }
@@ -112,7 +118,7 @@ Run these steps in a private Windows PowerShell session from the repository root
    ```
 
 3. Prepare only JSON and CSV metadata in `$working`, never in `original/`. Use filenames such as `project-batch.json` or `extraction-batch.csv`, or a version 1 JSON envelope with `entityType`. Use the [CSV templates](../imports/templates/) and save JSON as UTF-8 **without** a byte-order mark (Windows PowerShell 5.1 `-Encoding UTF8` adds one). Preserve source IDs, separate `CHAT-` and `COW-` numbering, labels, link direction and revisions. Copy source wording that has no normalized equivalent into its [verbatim field](data-model.md#original-wording). Never invent missing facts. Record each mapping, recovered value or exclusion against the original file and row or record ID in the private decision log.
-4. Preview `$working`. Each run takes the next free report number and first records the exact inputs it validates: working files plus the repository's schemas, validator and approved data.
+4. Preview `$working`. Each run takes the next free report number and first records the exact inputs it validates: working files, any reference folders in `$references`, and the repository's schemas, validator and approved data.
 
    ```powershell
    # Preview: writes preview-NNN.inputs.csv, then preview-NNN.json.
@@ -120,8 +126,10 @@ Run these steps in a private Windows PowerShell session from the repository root
    $inputManifest = $report -replace '\.json$', '.inputs.csv'
    $inputs = @(Get-PreviewInputs)
    $inputs | Export-Csv -LiteralPath $inputManifest -NoClobber -NoTypeInformation -Encoding UTF8
+   $referenceArgs = @('--reference-data', '.\data\approved')
+   foreach ($folder in @($references)) { $referenceArgs += '--reference-data', $folder }
    python .\imports\validators\validate_import.py $working `
-     --mode private-review --reference-data .\data\approved --report $report | Out-Null
+     --mode private-review @referenceArgs --report $report | Out-Null
    if ($LASTEXITCODE -ne 0) { throw 'Preview failed. Review the private report or command error.' }
    if (Compare-Object $inputs @(Get-PreviewInputs) -Property Path, SHA256 -CaseSensitive) {
      throw 'Inputs changed during the preview. Keep both files and run a new preview.'
@@ -131,7 +139,7 @@ Run these steps in a private Windows PowerShell session from the repository root
    $preview.summary
    ```
 
-   The validator reads JSON and CSV recursively. Never set `$working` to the staging root. Repeat `--reference-data` for authorized private references if necessary. Reference records are not promotion candidates. The validator itself replaces an existing report file; the numbering above is what keeps earlier reports.
+   The validator reads JSON and CSV recursively. Never set `$working` to the staging root. To resolve authorized private reference records, list their folders in `$references` during setup; never add `--reference-data` by hand, or the input manifest and resume check cannot detect changes to them. Reference records are not promotion candidates. Every file under `$working` belongs to one preview, so equivalent JSON and CSV copies of the same records there report duplicate stable IDs. Compare representations in separate working sets, such as `working-003-json/` and `working-003-csv/`, and preview each on its own. The validator itself replaces an existing report file; the numbering above is what keeps earlier reports.
 5. Reconcile input counts by type with the source inventory and mapping log. Investigate missing, extra or split records; the reported 174 is not a verified total. Review errors, unresolved references, duplicate candidates, classification labels, screening warnings and `derivedNavigation`. Keep reports and input manifests private: they contain paths and record IDs.
 6. Confirm `original/` is unchanged before any decision:
 
@@ -143,7 +151,7 @@ Run these steps in a private Windows PowerShell session from the repository root
 
 ## Resume an interrupted session
 
-Run the session setup (step 1), then this check. It writes nothing. It never recreates the baseline or reruns a preview.
+Run the session setup (step 1) with the same `$working` and `$references` as the earlier session, then this check. It writes nothing. It never recreates the baseline or reruns a preview.
 
 ```powershell
 # Resume check: run after the session setup whenever you continue earlier work.
@@ -165,7 +173,7 @@ else {
   } catch { }
   if (!$complete) { "Resume: $name is incomplete. Keep its files and run a new preview (step 4)." }
   elseif (Compare-Object @(Import-Csv -LiteralPath $latest.FullName) $current -Property Path, SHA256 -CaseSensitive) {
-    "Resume: inputs, schemas or validator changed since $name. Run a new preview; changed records need a new review."
+    "Resume: inputs, references, schemas or validator changed since $name. Run a new preview; changed records need a new review."
   }
   else { "Resume: inputs match $name. Reuse that report and continue with step 5." }
 }
@@ -184,7 +192,7 @@ Previews made before this procedure have no input manifest. The check ignores th
 | `No JSON or CSV files found` | `$working` is wrong or empty | Check `$working`. Recreate working copies only from `original/`, and record it. |
 | `<name> is incomplete` | A preview stopped before its report was readable | Keep its files and run step 4; it uses the next number. |
 | `Inputs changed during the preview` | Files changed while the validator ran | Keep both files, find the cause, then run step 4. |
-| `inputs, schemas or validator changed` | Working files or repository checks changed since the last preview | Run step 4. Changed records need a new review. |
+| `inputs, references, schemas or validator changed` | Working files, reference folders or repository checks changed since the last preview | Run step 4. Changed records need a new review. |
 | `inputs match` | Nothing changed since that preview | Reuse its report. |
 
 Never delete, rename or edit an earlier report, input manifest or decision log to recover.
